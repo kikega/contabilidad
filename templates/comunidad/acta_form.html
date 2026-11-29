@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+
+{% block title %}{% if object %}Editar Junta{% else %}Nueva Junta{% endif %} - Comunidad{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto py-6">
+  <div class="bg-white dark:bg-slate-900 p-6 sm:p-8 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+
+    <div class="flex items-center justify-between pb-6 border-b border-slate-200/80 dark:border-slate-800">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+          <i data-lucide="gavel" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h2 class="text-xl font-bold text-slate-900 dark:text-white">
+            {% if object %}Editar Junta de Propietarios{% else %}Registrar Junta de Propietarios{% endif %}
+          </h2>
+          <p class="text-xs text-slate-400">Fecha de la reunión, acta en PDF (si la tienes) y observaciones</p>
+        </div>
+      </div>
+      <a href="{% url 'comunidad:acta_list' %}" aria-label="Cerrar" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+        <i data-lucide="x" class="w-5 h-5"></i>
+      </a>
+    </div>
+
+    <form method="POST" enctype="multipart/form-data" class="mt-6 space-y-5" novalidate>
+      {% csrf_token %}
+      {% for error in form.non_field_errors %}
+      <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs">{{ error }}</div>
+      {% endfor %}
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {% include "comunidad/_campo.html" with field=form.fecha_reunion %}
+        {% include "comunidad/_campo.html" with field=form.tipo %}
+      </div>
+
+      {% include "comunidad/_campo.html" with field=form.titulo %}
+
+      {% if object and object.documento %}
+        {% url 'comunidad:acta_documento' object.pk as url_documento %}
+        {% include "comunidad/_campo_pdf.html" with field=form.documento url_actual=url_documento nombre_actual=object.nombre_documento %}
+      {% else %}
+        {% include "comunidad/_campo_pdf.html" with field=form.documento %}
+      {% endif %}
+
+      {% include "comunidad/_campo.html" with field=form.observaciones %}
+
+      <div class="pt-4 flex items-center justify-end space-x-3">
+        <a href="{% url 'comunidad:acta_list' %}" class="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          Cancelar
+        </a>
+        <button type="submit" class="px-6 py-2.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-md shadow-cyan-600/30 transition-all cursor-pointer">
+          Guardar Junta
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -29,35 +29,41 @@
     <form method="POST" class="mt-6 space-y-5">
       {% csrf_token %}
 
+      {% include "partials/_form_errors.html" %}
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.ramo.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Tipo / Ramo
           </label>
           {{ form.ramo }}
+          {% include "partials/_field_errors.html" with field=form.ramo %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Compañía Aseguradora
+          <label for="{{ form.compania.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Compañía Aseguradora *
           </label>
           {{ form.compania }}
+          {% include "partials/_field_errors.html" with field=form.compania %}
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Bien o Persona Asegurada
+          <label for="{{ form.bien_asegurado.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Bien o Persona Asegurada *
           </label>
           {{ form.bien_asegurado }}
+          {% include "partials/_field_errors.html" with field=form.bien_asegurado %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Número de Póliza
+          <label for="{{ form.numero_poliza.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Número de Póliza *
           </label>
           {{ form.numero_poliza }}
+          {% include "partials/_field_errors.html" with field=form.numero_poliza %}
         </div>
       </div>
 
@@ -68,16 +74,19 @@
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label class="block text-[11px] text-slate-500 mb-1">Nombre</label>
+            <label for="{{ form.gestor_nombre.id_for_label }}" class="block text-[11px] text-slate-500 mb-1">Nombre</label>
             {{ form.gestor_nombre }}
+            {% include "partials/_field_errors.html" with field=form.gestor_nombre %}
           </div>
           <div>
-            <label class="block text-[11px] text-slate-500 mb-1">Teléfono</label>
+            <label for="{{ form.gestor_telefono.id_for_label }}" class="block text-[11px] text-slate-500 mb-1">Teléfono</label>
             {{ form.gestor_telefono }}
+            {% include "partials/_field_errors.html" with field=form.gestor_telefono %}
           </div>
           <div>
-            <label class="block text-[11px] text-slate-500 mb-1">Email</label>
+            <label for="{{ form.gestor_email.id_for_label }}" class="block text-[11px] text-slate-500 mb-1">Email</label>
             {{ form.gestor_email }}
+            {% include "partials/_field_errors.html" with field=form.gestor_email %}
           </div>
         </div>
       </div>
@@ -85,55 +94,61 @@
       <!-- Fechas y Costes -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.fecha_inicio.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Fecha Inicio (Efecto)
           </label>
           {{ form.fecha_inicio }}
+          {% include "partials/_field_errors.html" with field=form.fecha_inicio %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.fecha_vencimiento.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Fecha Vencimiento *
           </label>
           {{ form.fecha_vencimiento }}
+          {% include "partials/_field_errors.html" with field=form.fecha_vencimiento %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.prima_actual.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Prima Actual (€) *
           </label>
           {{ form.prima_actual }}
+          {% include "partials/_field_errors.html" with field=form.prima_actual %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.prima_anterior.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Prima Anterior (€)
           </label>
           {{ form.prima_anterior }}
+          {% include "partials/_field_errors.html" with field=form.prima_anterior %}
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.periodicidad.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Periodicidad de Pago
           </label>
           {{ form.periodicidad }}
+          {% include "partials/_field_errors.html" with field=form.periodicidad %}
         </div>
 
         <div class="flex items-center space-x-2.5 pt-6">
           {{ form.activo }}
-          <label for="id_activo" class="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+          <label for="{{ form.activo.id_for_label }}" class="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
             Póliza en vigor y activa
           </label>
         </div>
       </div>
 
       <div>
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="{{ form.notas_negociacion.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
           Estrategia y Notas de Negociación
         </label>
         {{ form.notas_negociacion }}
+        {% include "partials/_field_errors.html" with field=form.notas_negociacion %}
       </div>
 
       <div class="pt-4 flex items-center justify-end space-x-3">

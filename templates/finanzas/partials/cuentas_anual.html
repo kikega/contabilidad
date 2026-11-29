@@ -69,7 +69,7 @@
 
     <!-- Tabla de Totales Mensuales Globales -->
     <div class="overflow-x-auto scrollbar-thin">
-      <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs">
+      <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs tabular-nums">
         <thead class="bg-slate-50/75 dark:bg-slate-800/50 text-slate-400 font-semibold uppercase tracking-wider">
           <tr>
             <th class="px-4 py-3 sticky left-0 z-20 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-sm min-w-[180px]">
@@ -183,11 +183,15 @@
       <!-- Encabezado de la Categoría (Clic para Colapsar/Expandir) -->
       <div 
         onclick="toggleCategoria('cat-body-ingreso-{{ cat_data.categoria.id }}', this)"
-        class="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/20 cursor-pointer select-none hover:bg-slate-100/60 dark:hover:bg-slate-800/50 transition-colors group"
+        onkeydown="handleCategoriaKeydown(event, 'cat-body-ingreso-{{ cat_data.categoria.id }}', this)"
+        role="button"
+        tabindex="0"
+        aria-expanded="false"
+        class="cat-accordion-header p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/20 cursor-pointer select-none hover:bg-slate-100/60 dark:hover:bg-slate-800/50 transition-colors group"
         title="Clic para desplegar u ocultar los elementos de esta categoría"
       >
         <div class="flex items-center space-x-3">
-          <div class="cat-chevron w-5 h-5 flex items-center justify-center text-slate-400 group-hover:text-cyan-600 transition-transform duration-200">
+          <div class="cat-chevron -rotate-90 w-5 h-5 flex items-center justify-center text-slate-400 group-hover:text-cyan-600 transition-transform duration-200">
             <i data-lucide="chevron-down" class="w-4 h-4"></i>
           </div>
 
@@ -214,9 +218,9 @@
       </div>
 
       <!-- Tabla de 12 Meses para esta Categoría -->
-      <div id="cat-body-ingreso-{{ cat_data.categoria.id }}" class="cat-content-body transition-all duration-200">
+      <div id="cat-body-ingreso-{{ cat_data.categoria.id }}" class="cat-content-body hidden transition-all duration-200">
         <div class="overflow-x-auto scrollbar-thin">
-          <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs">
+          <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs tabular-nums">
             <thead class="bg-slate-50/60 dark:bg-slate-800/40 text-slate-400 font-semibold uppercase tracking-wider">
               <tr>
                 <th class="px-4 py-2.5 sticky left-0 z-20 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-sm min-w-[200px]">
@@ -352,11 +356,15 @@
       <!-- Encabezado de la Categoría de Gasto (Clic para Colapsar/Expandir) -->
       <div 
         onclick="toggleCategoria('cat-body-gasto-{{ cat_data.categoria.id }}', this)"
-        class="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/20 cursor-pointer select-none hover:bg-slate-100/60 dark:hover:bg-slate-800/50 transition-colors group"
+        onkeydown="handleCategoriaKeydown(event, 'cat-body-gasto-{{ cat_data.categoria.id }}', this)"
+        role="button"
+        tabindex="0"
+        aria-expanded="false"
+        class="cat-accordion-header p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/40 dark:bg-slate-800/20 cursor-pointer select-none hover:bg-slate-100/60 dark:hover:bg-slate-800/50 transition-colors group"
         title="Clic para desplegar u ocultar los elementos de esta categoría"
       >
         <div class="flex items-center space-x-3">
-          <div class="cat-chevron w-5 h-5 flex items-center justify-center text-slate-400 group-hover:text-cyan-600 transition-transform duration-200">
+          <div class="cat-chevron -rotate-90 w-5 h-5 flex items-center justify-center text-slate-400 group-hover:text-cyan-600 transition-transform duration-200">
             <i data-lucide="chevron-down" class="w-4 h-4"></i>
           </div>
 
@@ -389,9 +397,9 @@
       </div>
 
       <!-- Tabla de 12 Meses para esta Categoría de Gasto -->
-      <div id="cat-body-gasto-{{ cat_data.categoria.id }}" class="cat-content-body transition-all duration-200">
+      <div id="cat-body-gasto-{{ cat_data.categoria.id }}" class="cat-content-body hidden transition-all duration-200">
         <div class="overflow-x-auto scrollbar-thin">
-          <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs">
+          <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs tabular-nums">
             <thead class="bg-slate-50/60 dark:bg-slate-800/40 text-slate-400 font-semibold uppercase tracking-wider">
               <tr>
                 <th class="px-4 py-2.5 sticky left-0 z-20 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-sm min-w-[200px]">

@@ -16,9 +16,14 @@
   }
 }
 
-/* Transiciones suaves en cambio de modo */
+/* Transiciones suaves en cambio de modo y soporte de controles nativos */
 html {
+  color-scheme: light;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+html.dark {
+  color-scheme: dark;
 }
 
 /* Tipografía moderna Inter / Outfit */
@@ -26,7 +31,13 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
 }
 
-/* Estilos de scrollbar personalizados */
+/* Estilos de scrollbar estándar con fallback WebKit */
+html,
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(59, 184, 219, 0.35) transparent;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -65,6 +76,18 @@ body {
 
 .animate-fade-in {
   animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Respetar preferencia de movimiento reducido */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ==========================================================================
@@ -171,23 +194,4 @@ html.dark .flatpickr-months .flatpickr-next-month svg {
 html.dark .flatpickr-months .flatpickr-prev-month:hover svg,
 html.dark .flatpickr-months .flatpickr-next-month:hover svg {
   fill: #22d3ee !important;
-}
-
-/* Buscador en vivo de cuentas: icono de lupa, input y botón de limpiar */
-#filtro-icono-lupa {
-  left: 14px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-  width: 16px !important;
-  height: 16px !important;
-}
-
-#filtro-cuentas-input {
-  padding-left: 44px !important; /* 44px para dar margen y despegar el placeholder */
-}
-
-#limpiar-filtro-btn {
-  right: 12px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
 }

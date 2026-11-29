@@ -1,0 +1,28 @@
+{% comment %}
+  Campo de subida de PDF con enlace protegido al fichero actual y opción de quitarlo.
+  Uso: include with field=form.x url_actual="..." nombre_actual="..."
+{% endcomment %}
+<div class="p-4 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/30">
+  <label for="{{ field.id_for_label }}" class="flex items-center text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-2">
+    <i data-lucide="paperclip" class="w-3.5 h-3.5 mr-1.5"></i>{{ field.label }}
+  </label>
+
+  {% if nombre_actual %}
+  <div class="flex flex-wrap items-center gap-3 mb-3 text-xs">
+    <a href="{{ url_actual }}" target="_blank" rel="noopener" class="inline-flex items-center px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-cyan-700 dark:text-cyan-400 font-medium hover:border-cyan-400 transition-colors">
+      <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1.5"></i>{{ nombre_actual }}
+    </a>
+    <label class="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 cursor-pointer">
+      <input type="checkbox" name="{{ field.html_name }}-clear" id="{{ field.html_name }}-clear_id" class="rounded border-slate-300 dark:border-slate-700 text-rose-600 focus:ring-rose-500 h-4 w-4">
+      Quitar el PDF actual
+    </label>
+  </div>
+  <p class="text-[11px] text-slate-400 mb-2">Selecciona un nuevo fichero para sustituirlo:</p>
+  {% endif %}
+
+  <input type="file" name="{{ field.html_name }}" id="{{ field.id_for_label }}" accept="application/pdf,.pdf" class="{{ field.field.widget.attrs.class }}">
+  <p class="text-[11px] text-slate-400 mt-1.5">Solo PDF, máximo 10 MB.</p>
+  {% for error in field.errors %}
+  <p class="text-[11px] font-medium text-rose-600 dark:text-rose-400 mt-1">{{ error }}</p>
+  {% endfor %}
+</div>

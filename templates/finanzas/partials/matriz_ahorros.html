@@ -1,6 +1,6 @@
 <!-- Matriz Anual de Cuentas de Ahorro y Saldos Mensuales (meses como filas, cuentas como columnas) -->
 <div class="overflow-x-auto scrollbar-thin">
-  <table class="w-full text-left text-xs">
+  <table class="w-full text-left text-xs tabular-nums">
 
     <!-- Cabecera: una columna por cuenta con sus métricas y acciones -->
     <thead class="bg-slate-50/75 dark:bg-slate-800/50 text-slate-400 font-semibold uppercase tracking-wider">
@@ -173,3 +173,6 @@
     {% endif %}
   </table>
 </div>
+{% if oob_kpis %}
+{% include "finanzas/partials/ahorros_kpis.html" %}
+{% endif %}

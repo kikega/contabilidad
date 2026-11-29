@@ -27,7 +27,7 @@
         <span>Nuevo Elemento</span>
       </a>
       {% if user.is_staff %}
-      <a href="{% url 'admin:index' %}" target="_blank" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
+      <a href="{% url 'admin:index' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
         <i data-lucide="database" class="w-4 h-4 mr-1.5"></i>
         <span>Django Admin</span>
       </a>
@@ -137,7 +137,7 @@
             <span class="text-xs font-semibold text-slate-800 dark:text-slate-200">{{ elem.nombre }}</span>
             <span class="text-[10px] text-slate-400">({{ elem.ingresos.all|length }} apuntes)</span>
             
-            <div class="opacity-0 group-hover:opacity-100 transition-opacity flex items-center space-x-1 pl-1">
+            <div class="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity flex items-center space-x-1 pl-1">
               <a href="{% url 'finanzas:elemento_update' elem.id %}" title="Editar elemento" aria-label="Editar elemento {{ elem.nombre }}" class="text-slate-400 hover:text-cyan-600">
                 <i data-lucide="pencil" class="w-3 h-3"></i>
               </a>
@@ -180,15 +180,19 @@
 
     <!-- Barra de Pestañas de Categorías de Gasto -->
     <div class="px-5 pt-4 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30">
-      <div class="flex items-center space-x-2 overflow-x-auto pb-3 scrollbar-thin" id="gasto-tabs-bar" role="tablist">
+      <div class="flex items-center space-x-2 overflow-x-auto pb-3 scrollbar-thin" id="gasto-tabs-bar" role="tablist" aria-label="Categorías de gastos">
         {% for cat in categorias_gasto %}
         <button 
           type="button" 
           role="tab"
           id="tab-btn-{{ cat.id }}"
+          aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
+          aria-controls="panel-cat-{{ cat.id }}"
+          tabindex="{% if forloop.first %}0{% else %}-1{% endif %}"
           onclick="seleccionarPestanaGasto('{{ cat.id }}')"
           class="tab-gasto-btn shrink-0 flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer {% if forloop.first %}bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm border border-slate-200 dark:border-slate-700 font-bold{% else %}text-slate-600 dark:text-slate-400 hover:bg-white/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white{% endif %}"
           data-target="panel-cat-{{ cat.id }}"
+          data-cat-id="{{ cat.id }}"
         >
           <span class="w-2.5 h-2.5 rounded-full shadow-xs" style="background-color: {{ cat.color }};"></span>
           <i data-lucide="{{ cat.icono|default:'folder' }}" class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400"></i>
@@ -206,7 +210,7 @@
     <!-- Paneles de Contenido por Categoría -->
     <div id="gasto-panels-container">
       {% for cat in categorias_gasto %}
-      <div id="panel-cat-{{ cat.id }}" class="tab-gasto-panel {% if not forloop.first %}hidden{% endif %} space-y-6 p-5 sm:p-6">
+      <div id="panel-cat-{{ cat.id }}" role="tabpanel" aria-labelledby="tab-btn-{{ cat.id }}" class="tab-gasto-panel {% if not forloop.first %}hidden{% endif %} space-y-6 p-5 sm:p-6">
         
         <!-- Ficha de la Categoría Seleccionada -->
         <div class="p-5 bg-slate-50/75 dark:bg-slate-800/40 rounded-2xl border border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -303,19 +307,19 @@
                   <td class="px-5 py-3.5 whitespace-nowrap">
                     {% if elem.medio_pago == "LIQUIDACION_TARJETA" %}
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                      💳 Liquidación Tarjeta
+                      <i data-lucide="credit-card" class="w-3 h-3 mr-1"></i> Liquidación Tarjeta
                     </span>
                     {% elif elem.medio_pago == "TARJETA" %}
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                      💳 Tarjeta (desglose)
+                      <i data-lucide="credit-card" class="w-3 h-3 mr-1"></i> Tarjeta (desglose)
                     </span>
                     {% elif elem.medio_pago == "EFECTIVO" %}
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                      💵 Efectivo
+                      <i data-lucide="banknote" class="w-3 h-3 mr-1"></i> Efectivo
                     </span>
                     {% else %}
                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                      🏦 Domiciliado
+                      <i data-lucide="building-2" class="w-3 h-3 mr-1"></i> Domiciliado
                     </span>
                     {% endif %}
                   </td>
@@ -342,7 +346,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                  <td colspan="6" class="px-5 py-8 text-center text-slate-400">
+                  <td colspan="7" class="px-5 py-8 text-center text-slate-400">
                     No hay elementos creados para <strong>{{ cat.nombre }}</strong>. (Ej: Electricidad, Agua, Comunidad...).
                   </td>
                 </tr>
@@ -354,15 +358,20 @@
 
         <!-- 2. Apuntes Históricos de Gastos de esta Categoría -->
         <div class="rounded-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
-          <div class="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+          <div class="px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
             <span class="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider flex items-center">
               <i data-lucide="history" class="w-3.5 h-3.5 mr-1.5 text-rose-500"></i>
               Últimos Apuntes Registrados en {{ cat.nombre }}
             </span>
+            {% if cat.total_gastos_count > 25 %}
+            <span class="text-[11px] text-slate-400">
+              Mostrando los 25 más recientes de {{ cat.total_gastos_count }}
+            </span>
+            {% endif %}
           </div>
 
           <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs">
+            <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs tabular-nums">
               <thead class="bg-slate-50/75 dark:bg-slate-800/50 text-slate-400 uppercase tracking-wider font-semibold">
                 <tr>
                   <th class="px-5 py-3">Fecha</th>
@@ -374,8 +383,7 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/60 bg-white dark:bg-slate-900">
-                {% for elem in cat.elementos.all %}
-                  {% for gasto in elem.gastos.all %}
+                {% for elem, gasto in cat.ultimos_gastos %}
                   <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                     <td class="px-5 py-3 whitespace-nowrap text-slate-500 font-medium">
                       {{ gasto.fecha|date:"d M Y" }}
@@ -407,7 +415,6 @@
                       </a>
                     </td>
                   </tr>
-                  {% endfor %}
                 {% empty %}
                 <tr>
                   <td colspan="6" class="px-5 py-8 text-center text-slate-400">
@@ -434,7 +441,7 @@
         <h2 class="text-lg font-bold text-slate-900 dark:text-white">Titulares & Miembros Familiares</h2>
       </div>
       {% if user.is_staff %}
-      <a href="{% url 'admin:usuarios_usuario_add' %}" target="_blank" class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center">
+      <a href="{% url 'admin:usuarios_usuario_add' %}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline flex items-center">
         <i data-lucide="user-plus" class="w-3.5 h-3.5 mr-1"></i> Añadir Familiar
       </a>
       {% endif %}
@@ -492,7 +499,7 @@
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-right">
               {% if user.is_staff %}
-              <a href="{% url 'admin:usuarios_usuario_change' u.id %}" target="_blank" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 inline-block transition-colors">
+              <a href="{% url 'admin:usuarios_usuario_change' u.id %}" target="_blank" rel="noopener noreferrer" aria-label="Editar usuario {{ u.email }} en Django Admin" title="Editar en Django Admin" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 inline-block transition-colors">
                 <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
               </a>
               {% endif %}
@@ -506,37 +513,54 @@
 
 </div>
 
-<!-- Script interactivo de pestañas de categorías -->
+<!-- Script interactivo de pestañas de categorías con soporte ARIA y teclado -->
 <script>
-function seleccionarPestanaGasto(categoriaId) {
-  // 1. Ocultar todos los paneles
+function seleccionarPestanaGasto(categoriaId, enfocar) {
   document.querySelectorAll('.tab-gasto-panel').forEach(function(panel) {
     panel.classList.add('hidden');
   });
 
-  // 2. Desactivar todos los botones de pestaña
   document.querySelectorAll('.tab-gasto-btn').forEach(function(btn) {
     btn.classList.remove('bg-white', 'dark:bg-slate-900', 'text-slate-900', 'dark:text-white', 'shadow-sm', 'border', 'border-slate-200', 'dark:border-slate-700', 'font-bold');
     btn.classList.add('text-slate-600', 'dark:text-slate-400');
+    btn.setAttribute('aria-selected', 'false');
+    btn.setAttribute('tabindex', '-1');
   });
 
-  // 3. Mostrar el panel correspondiente
   var panelTarget = document.getElementById('panel-cat-' + categoriaId);
   if (panelTarget) {
     panelTarget.classList.remove('hidden');
   }
 
-  // 4. Activar el botón de la pestaña
   var btnTarget = document.getElementById('tab-btn-' + categoriaId);
   if (btnTarget) {
     btnTarget.classList.remove('text-slate-600', 'dark:text-slate-400');
     btnTarget.classList.add('bg-white', 'dark:bg-slate-900', 'text-slate-900', 'dark:text-white', 'shadow-sm', 'border', 'border-slate-200', 'dark:border-slate-700', 'font-bold');
+    btnTarget.setAttribute('aria-selected', 'true');
+    btnTarget.setAttribute('tabindex', '0');
+    if (enfocar) btnTarget.focus();
   }
 
-  // Re-inicializar iconos Lucide en los elementos mostrados
   if (window.lucide) {
     lucide.createIcons();
   }
 }
+
+document.getElementById('gasto-tabs-bar')?.addEventListener('keydown', function(e) {
+  var tabs = Array.from(this.querySelectorAll('[role="tab"]'));
+  var idx = tabs.indexOf(document.activeElement);
+  if (idx === -1) return;
+
+  var nextIdx = null;
+  if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
+  else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+  else if (e.key === 'Home') nextIdx = 0;
+  else if (e.key === 'End') nextIdx = tabs.length - 1;
+
+  if (nextIdx !== null) {
+    e.preventDefault();
+    seleccionarPestanaGasto(tabs[nextIdx].dataset.catId, true);
+  }
+});
 </script>
 {% endblock %}

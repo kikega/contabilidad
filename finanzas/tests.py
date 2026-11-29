@@ -91,6 +91,78 @@ class FinanzasIntegrationTests(TestCase):
         self.assertEqual(resumen["graficos"]["ingresos"], [3000.0, 3200.0])
         self.assertEqual(resumen["graficos"]["ahorro"], [2150.0, 2300.0])
 
+    def test_comparativa_anual_incluye_categorias_pagadas_con_tarjeta_sin_duplicar_total(self) -> None:
+        """Verifica que categorías pagadas con tarjeta (ej. Supermercado y Alimentación, Restaurantes y Viajes)
+        aparecen en el desglose de la comparativa anual sin duplicar el gasto total con la liquidación."""
+        from datetime import date
+
+        carlos = Usuario.objects.create_user(email="comp_tarjeta@familia.com", password="password123")
+        cat_ing = Categoria.objects.create(nombre="Nóminas", tipo=Categoria.Tipo.INGRESO)
+        elem_ing = Elemento.objects.create(categoria=cat_ing, nombre="Sueldo")
+
+        cat_tarjetas = Categoria.objects.create(nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO, color="#53EAFD")
+        elem_liq = Elemento.objects.create(
+            categoria=cat_tarjetas,
+            nombre="Liquidación Visa",
+            medio_pago=Elemento.MedioPago.LIQUIDACION_TARJETA,
+        )
+
+        cat_super = Categoria.objects.create(nombre="Supermercado y Alimentación", tipo=Categoria.Tipo.GASTO, color="#2C92B8")
+        elem_super = Elemento.objects.create(
+            categoria=cat_super,
+            nombre="Mercadona",
+            medio_pago=Elemento.MedioPago.TARJETA,
+        )
+
+        cat_rest = Categoria.objects.create(nombre="Restaurantes y Viajes", tipo=Categoria.Tipo.GASTO, color="#ffcc66")
+        elem_rest = Elemento.objects.create(
+            categoria=cat_rest,
+            nombre="Cena / Escapada",
+            medio_pago=Elemento.MedioPago.TARJETA,
+        )
+
+        Ingreso.objects.create(usuario=carlos, elemento=elem_ing, monto=Decimal("3000.00"), fecha=date(2026, 3, 1))
+        Gasto.objects.create(
+            usuario=carlos,
+            elemento=elem_liq,
+            concepto="Recibo mensual tarjeta",
+            monto=Decimal("1000.00"),
+            fecha=date(2026, 3, 5),
+            medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA,
+        )
+        Gasto.objects.create(
+            usuario=carlos,
+            elemento=elem_super,
+            concepto="Compra mes",
+            monto=Decimal("450.00"),
+            fecha=date(2026, 3, 10),
+            medio_pago=Gasto.MedioPago.TARJETA,
+        )
+        Gasto.objects.create(
+            usuario=carlos,
+            elemento=elem_rest,
+            concepto="Viaje fin de semana",
+            monto=Decimal("300.00"),
+            fecha=date(2026, 3, 15),
+            medio_pago=Gasto.MedioPago.TARJETA,
+        )
+
+        resumen = FinanzasService.get_comparativa_anual()
+        nombres_cats = {c["nombre"]: c["id"] for c in resumen["categorias"]}
+
+        self.assertIn("Supermercado y Alimentación", nombres_cats)
+        self.assertIn("Restaurantes y Viajes", nombres_cats)
+        self.assertIn("Tarjetas de Crédito", nombres_cats)
+
+        fila_2026 = resumen["filas_por_anio"][2026]
+        self.assertEqual(fila_2026["categorias"][nombres_cats["Supermercado y Alimentación"]], Decimal("450.00"))
+        self.assertEqual(fila_2026["categorias"][nombres_cats["Restaurantes y Viajes"]], Decimal("300.00"))
+        self.assertEqual(fila_2026["categorias"][nombres_cats["Tarjetas de Crédito"]], Decimal("1000.00"))
+
+        # El gasto total real y el ahorro no duplican los desgloses de tarjeta
+        self.assertEqual(fila_2026["gastos"], Decimal("1000.00"))
+        self.assertEqual(fila_2026["ahorro"], Decimal("2000.00"))
+
     def test_htmx_tabla_transacciones_endpoint(self) -> None:
         """Verifica el endpoint HTMX para la tabla parcial con filtros y paginación."""
         call_command("seed_data", force=True)
@@ -849,6 +921,23 @@ class FormatoFechaFormulariosTests(TestCase):
         resumen = response.context["resumen_anual"]
         self.assertIn("mes_actual", resumen)
         self.assertIn("es_anio_actual", resumen)
+
+    def test_cuentas_paneles_colapsados_por_defecto(self) -> None:
+        """Verifica que todos los paneles de categorías en Cuentas inicien agrupados (colapsados)."""
+        client = Client()
+        client.force_login(self.user)
+
+        for url in (
+            reverse("finanzas:cuentas"),
+            reverse("finanzas:cuentas_mes_htmx"),
+        ):
+            response = client.get(url)
+            self.assertEqual(response.status_code, 200)
+            html = response.content.decode("utf-8")
+            self.assertIn("cat-content-body hidden", html)
+            self.assertNotIn('class="cat-content-body transition-all', html)
+            self.assertIn("cat-chevron -rotate-90", html)
+            self.assertIn('aria-expanded="false"', html)
 
 
 class ElementoMedioPagoWorkflowTests(TestCase):

@@ -255,11 +255,16 @@ class DashboardChartsManager {
 
     const colors = this.getThemeColors();
     const distData = data.distribucion;
+    const emptyEl = document.getElementById('chartDistribucion-empty');
 
-    if (!distData.data || distData.data.length === 0) {
-      // Estado sin datos
+    if (!distData || !distData.data || distData.data.length === 0) {
+      if (emptyEl) emptyEl.classList.remove('hidden');
+      ctx.classList.add('hidden');
       return;
     }
+
+    if (emptyEl) emptyEl.classList.add('hidden');
+    ctx.classList.remove('hidden');
 
     this.chartDistribucion = new Chart(ctx, {
       type: 'doughnut',

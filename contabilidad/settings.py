@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "usuarios.apps.UsuariosConfig",
     "finanzas.apps.FinanzasConfig",
     "seguros.apps.SegurosConfig",
+    "comunidad.apps.ComunidadConfig",
 ]
 
 AUTH_USER_MODEL = "usuarios.Usuario"

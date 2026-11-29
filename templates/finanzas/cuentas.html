@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Libro Contable & Matriz Anual {{ anio_actual }} - Gestión Económica{% endblock %}
+
+{% block head_scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -18,11 +23,11 @@
 
     <!-- Acciones Rápidas -->
     <div class="flex items-center space-x-2.5">
-      <a href="{% url 'finanzas:ingreso_create' %}?next={% url 'finanzas:cuentas' %}?anio={{ anio_actual }}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all cursor-pointer">
+      <a id="btn-add-ingreso-cuentas" href="{% url 'finanzas:ingreso_create' %}?next={% url 'finanzas:cuentas' %}?anio={{ anio_actual }}" data-base-url="{% url 'finanzas:ingreso_create' %}" data-cuentas-url="{% url 'finanzas:cuentas' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all cursor-pointer">
         <i data-lucide="plus-circle" class="w-4 h-4 mr-1.5"></i>
         <span>Añadir Ingreso</span>
       </a>
-      <a href="{% url 'finanzas:gasto_create' %}?next={% url 'finanzas:cuentas' %}?anio={{ anio_actual }}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-slate-800 to-slate-700 hover:from-slate-700 hover:to-slate-600 dark:from-slate-700 dark:to-slate-600 dark:hover:from-slate-600 dark:hover:to-slate-500 shadow-sm transition-all cursor-pointer">
+      <a id="btn-add-gasto-cuentas" href="{% url 'finanzas:gasto_create' %}?next={% url 'finanzas:cuentas' %}?anio={{ anio_actual }}" data-base-url="{% url 'finanzas:gasto_create' %}" data-cuentas-url="{% url 'finanzas:cuentas' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-slate-800 to-slate-700 hover:from-slate-700 hover:to-slate-600 dark:from-slate-700 dark:to-slate-600 dark:hover:from-slate-600 dark:hover:to-slate-500 shadow-sm transition-all cursor-pointer">
         <i data-lucide="minus-circle" class="w-4 h-4 mr-1.5"></i>
         <span>Añadir Gasto</span>
       </a>
@@ -49,6 +54,7 @@
             type="button"
             hx-get="{% url 'finanzas:cuentas_mes_htmx' %}?anio={{ a }}"
             hx-target="#cuentas-contenido-container"
+            hx-indicator="#cuentas-loading-indicator"
             onclick="updateActiveYear(this, {{ a }})"
             class="year-btn px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer {% if a == anio_actual %}bg-cyan-500 text-white shadow-sm shadow-cyan-500/30{% else %}bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700{% endif %}"
           >
@@ -58,6 +64,9 @@
           <span class="text-xs text-slate-400">{{ anio_actual }}</span>
           {% endfor %}
         </div>
+        <span id="cuentas-loading-indicator" class="htmx-indicator inline-flex items-center text-xs text-cyan-600 dark:text-cyan-400 font-semibold">
+          <i data-lucide="loader-2" class="w-3.5 h-3.5 mr-1 animate-spin"></i> Cargando...
+        </span>
       </div>
 
       <!-- Selector de Periodo / Trimestre (Elimina scroll lateral en pantallas medianas) -->
@@ -124,22 +133,21 @@
         <i 
           data-lucide="search" 
           id="filtro-icono-lupa" 
-          class="w-4 h-4 absolute text-slate-400 pointer-events-none"
-          style="left: 14px !important; top: 50% !important; transform: translateY(-50%) !important;"
+          class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
         ></i>
         <input 
           type="text" 
           id="filtro-cuentas-input" 
           placeholder="Buscar elemento o categoría (ej. Luz, Netflix...)" 
-          style="padding-left: 44px !important;"
-          class="w-full pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-all"
+          aria-label="Buscar elemento o categoría"
+          class="w-full pl-11 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-all"
         >
         <button 
           id="limpiar-filtro-btn" 
           type="button" 
           onclick="limpiarFiltroEnVivo()"
-          style="right: 12px !important; top: 50% !important; transform: translateY(-50%) !important;"
-          class="hidden absolute text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+          aria-label="Borrar filtro de búsqueda"
+          class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
           title="Borrar filtro"
         >
           <i data-lucide="x" class="w-3.5 h-3.5"></i>
@@ -155,7 +163,7 @@
             class="inline-flex items-center px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold transition-colors cursor-pointer"
             title="Desplegar todas las categorías"
           >
-            <i data-lucide="chevrons-down-up" class="w-3.5 h-3.5 mr-1 text-cyan-500"></i>
+            <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 mr-1 text-cyan-500"></i>
             <span>Expandir</span>
           </button>
           <button 
@@ -164,7 +172,7 @@
             class="inline-flex items-center px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/60 font-semibold transition-colors cursor-pointer"
             title="Plegar todas las categorías para ver un resumen compacto"
           >
-            <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5 mr-1 text-slate-400"></i>
+            <i data-lucide="chevrons-down-up" class="w-3.5 h-3.5 mr-1 text-slate-400"></i>
             <span>Colapsar</span>
           </button>
         </div>
@@ -181,8 +189,10 @@
     {% include "finanzas/partials/cuentas_anual.html" %}
   </div>
 
-  <!-- Contenedor para el Modal de Detalle de Apuntes -->
-  <div id="detalle-apuntes-modal-container"></div>
+  <!-- Modal Nativo <dialog> para el Detalle de Apuntes -->
+  <dialog id="detalle-apuntes-dialog" aria-labelledby="detalle-apuntes-titulo" class="m-auto p-0 bg-transparent backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs max-w-lg w-[calc(100%-2rem)] overflow-visible">
+    <div id="detalle-apuntes-modal-container"></div>
+  </dialog>
 
 </div>
 {% endblock %}
@@ -192,6 +202,7 @@
   let currentSelectedYear = {{ anio_actual }};
   let currentTrimestre = 'ALL';
   let chartCuentasInstance = null;
+  let preSearchExpandedIds = null;
 
   function updateActiveYear(btn, year) {
     currentSelectedYear = year;
@@ -201,6 +212,19 @@
     });
     btn.classList.remove('bg-slate-100', 'dark:bg-slate-800', 'text-slate-600', 'dark:text-slate-300');
     btn.classList.add('bg-cyan-500', 'text-white', 'shadow-sm', 'shadow-cyan-500/30');
+
+    // Sincronizar URL, título y enlaces de acciones rápidas con el año activo
+    const url = new URL(window.location.href);
+    url.searchParams.set('anio', year);
+    window.history.replaceState(null, '', url.pathname + url.search);
+    document.title = `Libro Contable & Matriz Anual ${year} - Gestión Económica`;
+
+    ['btn-add-ingreso-cuentas', 'btn-add-gasto-cuentas'].forEach(id => {
+      const link = document.getElementById(id);
+      if (link && link.dataset.baseUrl && link.dataset.cuentasUrl) {
+        link.href = `${link.dataset.baseUrl}?next=${link.dataset.cuentasUrl}?anio=${year}`;
+      }
+    });
   }
 
   // Acordeón: Colapsar / Expandir una categoría individual
@@ -213,9 +237,19 @@
     if (isHidden) {
       body.classList.remove('hidden');
       if (chevron) chevron.classList.remove('-rotate-90');
+      headerEl.setAttribute('aria-expanded', 'true');
     } else {
       body.classList.add('hidden');
       if (chevron) chevron.classList.add('-rotate-90');
+      headerEl.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function handleCategoriaKeydown(event, bodyId, headerEl) {
+    if (event.target.closest('a, button')) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      toggleCategoria(bodyId, headerEl);
     }
   }
 
@@ -223,12 +257,14 @@
   function expandirTodasCategorias() {
     document.querySelectorAll('.cat-content-body').forEach(el => el.classList.remove('hidden'));
     document.querySelectorAll('.cat-chevron').forEach(el => el.classList.remove('-rotate-90'));
+    document.querySelectorAll('.cat-accordion-header').forEach(el => el.setAttribute('aria-expanded', 'true'));
   }
 
   // Acordeón Global: Colapsar todas
   function colapsarTodasCategorias() {
     document.querySelectorAll('.cat-content-body').forEach(el => el.classList.add('hidden'));
     document.querySelectorAll('.cat-chevron').forEach(el => el.classList.add('-rotate-90'));
+    document.querySelectorAll('.cat-accordion-header').forEach(el => el.setAttribute('aria-expanded', 'false'));
   }
 
   // Filtro de Trimestre (Q1, Q2, Q3, Q4, ALL)
@@ -285,8 +321,27 @@
         card.classList.remove('hidden');
         card.querySelectorAll('.elemento-row').forEach(row => row.classList.remove('hidden'));
       });
+      if (preSearchExpandedIds !== null) {
+        document.querySelectorAll('.categoria-card').forEach(card => {
+          const body = card.querySelector('.cat-content-body');
+          const chevron = card.querySelector('.cat-chevron');
+          const header = card.querySelector('.cat-accordion-header');
+          const shouldOpen = body && preSearchExpandedIds.has(body.id);
+          if (body) body.classList.toggle('hidden', !shouldOpen);
+          if (chevron) chevron.classList.toggle('-rotate-90', !shouldOpen);
+          if (header) header.setAttribute('aria-expanded', String(Boolean(shouldOpen)));
+        });
+        preSearchExpandedIds = null;
+      }
       if (badgeConteo) badgeConteo.classList.add('hidden');
       return;
+    }
+
+    if (preSearchExpandedIds === null) {
+      preSearchExpandedIds = new Set();
+      document.querySelectorAll('.cat-content-body:not(.hidden)').forEach(el => {
+        if (el.id) preSearchExpandedIds.add(el.id);
+      });
     }
 
     let matchCount = 0;
@@ -314,6 +369,8 @@
         if (body) body.classList.remove('hidden');
         const chevron = card.querySelector('.cat-chevron');
         if (chevron) chevron.classList.remove('-rotate-90');
+        const header = card.querySelector('.cat-accordion-header');
+        if (header) header.setAttribute('aria-expanded', 'true');
       } else {
         card.classList.add('hidden');
       }
@@ -466,9 +523,8 @@
     });
   }
 
-  // Modal de Detalle de Apuntes
+  // Modal Nativo <dialog> de Detalle de Apuntes
   function mostrarDetalleApuntes(nombreElemento, mes, anio, tipo, elementoId) {
-    const container = document.getElementById('detalle-apuntes-modal-container');
     htmx.ajax('GET', `{% url 'finanzas:elemento_mes_detalle_htmx' %}?elemento_id=${elementoId}&anio=${anio}&mes=${mes}&tipo=${tipo}`, {
       target: '#detalle-apuntes-modal-container',
       swap: 'innerHTML'
@@ -476,15 +532,22 @@
   }
 
   function cerrarDetalleModal() {
-    const container = document.getElementById('detalle-apuntes-modal-container');
-    if (container) container.innerHTML = '';
+    const dialog = document.getElementById('detalle-apuntes-dialog');
+    if (dialog && dialog.open) {
+      dialog.close();
+    }
   }
 
-  document.addEventListener('keydown', function(event) {
-    if (event.key === 'Escape') {
-      cerrarDetalleModal();
-    }
-  });
+  const detalleDialogEl = document.getElementById('detalle-apuntes-dialog');
+  if (detalleDialogEl) {
+    detalleDialogEl.addEventListener('click', function(e) {
+      if (e.target === detalleDialogEl) detalleDialogEl.close();
+    });
+    detalleDialogEl.addEventListener('close', function() {
+      const container = document.getElementById('detalle-apuntes-modal-container');
+      if (container) container.innerHTML = '';
+    });
+  }
 
   // Inicialización y re-aplicación tras swaps de HTMX
   function initCuentasUsabilidad() {
@@ -525,6 +588,29 @@
   document.addEventListener('htmx:afterSwap', function(evt) {
     if (evt.detail.target && evt.detail.target.id === 'cuentas-contenido-container') {
       initCuentasUsabilidad();
+    } else if (evt.detail.target && evt.detail.target.id === 'detalle-apuntes-modal-container') {
+      const dialog = document.getElementById('detalle-apuntes-dialog');
+      if (dialog && !dialog.open) {
+        dialog.showModal();
+      }
+    }
+  });
+
+  // Re-renderizar la gráfica de cuentas al alternar el modo oscuro
+  window.addEventListener('themechange', function() {
+    const grafContainer = document.getElementById('grafico-anual-container');
+    if (grafContainer && !grafContainer.classList.contains('hidden')) {
+      renderizarGraficoAnual();
+    }
+  });
+
+  // Al volver con el botón Atrás del navegador (bfcache), mantener todos los paneles agrupados
+  window.addEventListener('pageshow', function(event) {
+    if (event.persisted) {
+      const input = document.getElementById('filtro-cuentas-input');
+      if (!input || !input.value.trim()) {
+        colapsarTodasCategorias();
+      }
     }
   });
 </script>

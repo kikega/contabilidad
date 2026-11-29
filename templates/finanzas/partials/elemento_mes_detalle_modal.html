@@ -1,6 +1,5 @@
-<!-- MODAL HTMX DETALLE DE APUNTES DEL MES -->
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs transition-opacity animate-in fade-in duration-150">
-  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl max-w-lg w-full overflow-hidden scale-100 animate-in zoom-in-95 duration-150" onclick="event.stopPropagation()">
+<!-- CONTENIDO MODAL HTMX DETALLE DE APUNTES DEL MES (dentro de <dialog>) -->
+<div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full overflow-hidden animate-fade-in">
     
     <!-- Modal Header -->
     <div class="p-5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
@@ -9,7 +8,7 @@
           <i data-lucide="{% if tipo == 'ingreso' %}arrow-down-left{% else %}receipt{% endif %}" class="w-5 h-5"></i>
         </div>
         <div>
-          <h3 class="text-base font-bold text-slate-900 dark:text-white">
+          <h3 id="detalle-apuntes-titulo" class="text-base font-bold text-slate-900 dark:text-white">
             {{ elemento.nombre }}
           </h3>
           <p class="text-xs text-slate-400">
@@ -18,7 +17,7 @@
         </div>
       </div>
 
-      <button type="button" onclick="cerrarDetalleModal()" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer">
+      <button type="button" onclick="cerrarDetalleModal()" aria-label="Cerrar detalle de apuntes" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer">
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
     </div>
@@ -85,21 +84,23 @@
 
             <div class="flex items-center space-x-1">
               {% if tipo == 'ingreso' %}
-              <a href="{% url 'finanzas:ingreso_update' item.id %}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte de {{ item.descripcion|default:elemento.nombre }}">
+              <a href="{% url 'finanzas:ingreso_update' item.id %}?next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte de {{ item.descripcion|default:elemento.nombre }}">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
               <form method="POST" action="{% url 'finanzas:ingreso_delete' item.id %}" onsubmit="return confirm('¿Eliminar este apunte?');" class="inline">
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'finanzas:cuentas' %}?anio={{ anio }}">
                 <button type="submit" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Eliminar apunte" aria-label="Eliminar apunte de {{ item.descripcion|default:elemento.nombre }}">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
               </form>
               {% else %}
-              <a href="{% url 'finanzas:gasto_update' item.id %}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte: {{ item.concepto|default:elemento.nombre }}">
+              <a href="{% url 'finanzas:gasto_update' item.id %}?next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte: {{ item.concepto|default:elemento.nombre }}">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
               <form method="POST" action="{% url 'finanzas:gasto_delete' item.id %}" onsubmit="return confirm('¿Eliminar este apunte?');" class="inline">
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{% url 'finanzas:cuentas' %}?anio={{ anio }}">
                 <button type="submit" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Eliminar apunte" aria-label="Eliminar apunte: {{ item.concepto|default:elemento.nombre }}">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
@@ -125,16 +126,15 @@
 
       <div class="flex items-center space-x-2">
         {% if tipo == 'ingreso' %}
-        <a href="{% url 'finanzas:ingreso_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors">
+        <a href="{% url 'finanzas:ingreso_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}&next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors">
           + Añadir Apunte
         </a>
         {% else %}
-        <a href="{% url 'finanzas:gasto_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors">
+        <a href="{% url 'finanzas:gasto_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}&next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors">
           + Añadir Apunte
         </a>
         {% endif %}
       </div>
     </div>
 
-  </div>
 </div>

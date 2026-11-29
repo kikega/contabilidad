@@ -595,14 +595,25 @@ class AdministracionView(LoginRequiredMixin, TemplateView):
             )
             .order_by("nombre")
         )
-        categorias_gasto = FinanzasService.get_categorias_gasto_queryset(
-            elementos_prefetch=Prefetch(
-                "elementos",
-                queryset=Elemento.objects.prefetch_related(
-                    Prefetch("gastos", queryset=Gasto.objects.select_related("usuario").order_by("-fecha", "-id"))
-                ).order_by("nombre"),
+        categorias_gasto = list(
+            FinanzasService.get_categorias_gasto_queryset(
+                elementos_prefetch=Prefetch(
+                    "elementos",
+                    queryset=Elemento.objects.prefetch_related(
+                        Prefetch("gastos", queryset=Gasto.objects.select_related("usuario").order_by("-fecha", "-id"))
+                    ).order_by("nombre"),
+                )
             )
         )
+        for cat in categorias_gasto:
+            gastos_cat = [
+                (elem, gasto)
+                for elem in cat.elementos.all()
+                for gasto in elem.gastos.all()
+            ]
+            gastos_cat.sort(key=lambda pair: (pair[1].fecha, pair[1].id), reverse=True)
+            cat.total_gastos_count = len(gastos_cat)
+            cat.ultimos_gastos = gastos_cat[:25]
         categorias_tarjeta = Categoria.objects.filter(tipo=Categoria.Tipo.ESPECIAL_TARJETA).order_by("nombre")
 
         seguros = Seguro.objects.all().order_by("fecha_vencimiento")
@@ -799,6 +810,7 @@ class GuardarSaldoMensualHtmxView(LoginRequiredMixin, View):
             {
                 "resumen": resumen_ahorros,
                 "anio_actual": anio,
+                "oob_kpis": True,
             },
         )
         response["HX-Trigger"] = json.dumps({"actualizarGraficos": resumen_ahorros["graficos"]})

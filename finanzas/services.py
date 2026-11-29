@@ -307,19 +307,32 @@ class FinanzasService:
         )
         ingresos_por_anio = {int(f["anio"]): f["total"] for f in ingresos_qs}
 
-        # Gastos por año y categoría (2 queries de agregación, sin N+1)
-        # Excluimos desgloses de tarjeta para no duplicar con las liquidaciones de tarjeta
+        # Gastos por año y categoría (desglose completo por categoría, incluyendo pagos con tarjeta,
+        # para mostrar también categorías íntegros en tarjeta como Supermercado o Restaurantes y Viajes)
         gastos_qs = (
-            Gasto.objects.filter(filtro_gas, elemento__categoria__tipo=Categoria.Tipo.GASTO)
-            .exclude(medio_pago=Gasto.MedioPago.TARJETA)
+            Gasto.objects.filter(
+                filtro_gas,
+                elemento__categoria__tipo__in=[Categoria.Tipo.GASTO, Categoria.Tipo.ESPECIAL_TARJETA],
+            )
             .annotate(anio=ExtractYear("fecha"))
             .values("anio", "elemento__categoria_id", "elemento__categoria__nombre", "elemento__categoria__color")
             .annotate(total=Sum("monto"))
         )
 
+        # Totales reales de gastos por año (excluyendo desgloses de tarjeta para no duplicar con las liquidaciones)
+        gastos_totales_qs = (
+            Gasto.objects.filter(filtro_gas)
+            .exclude(medio_pago=Gasto.MedioPago.TARJETA)
+            .annotate(anio=ExtractYear("fecha"))
+            .values("anio")
+            .annotate(total=Sum("monto"))
+        )
+        gastos_por_anio: Dict[int, Decimal] = {
+            int(f["anio"]): f["total"] for f in gastos_totales_qs
+        }
+
         gastos_por_cat: Dict[int, Dict[int, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
         categorias_info: Dict[int, Dict[str, str]] = {}
-        gastos_por_anio: Dict[int, Decimal] = defaultdict(Decimal)
         for f in gastos_qs:
             cid = f["elemento__categoria_id"]
             anio = int(f["anio"])
@@ -328,7 +341,6 @@ class FinanzasService:
                 "color": f["elemento__categoria__color"] or "#3BB8DB",
             }
             gastos_por_cat[cid][anio] = f["total"]
-            gastos_por_anio[anio] += f["total"]
 
         # Categorías ordenadas por su total histórico (mayor a menor)
         total_historico = {

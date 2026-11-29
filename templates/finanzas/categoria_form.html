@@ -29,62 +29,60 @@
     <form method="POST" class="mt-6 space-y-5">
       {% csrf_token %}
 
+      {% include "partials/_form_errors.html" %}
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Nombre de la Categoría
+          <label for="{{ form.nombre.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Nombre de la Categoría *
           </label>
           {{ form.nombre }}
+          {% include "partials/_field_errors.html" with field=form.nombre %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
-            Tipo de Flujo
+          <label for="{{ form.tipo.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Tipo de Flujo *
           </label>
           {{ form.tipo }}
+          {% include "partials/_field_errors.html" with field=form.tipo %}
         </div>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.icono.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Icono Lucide
           </label>
           {{ form.icono }}
+          {% include "partials/_field_errors.html" with field=form.icono %}
           <div class="flex flex-wrap gap-1.5 mt-2">
-            {% for icon_name in "wallet,home,car,heart-pulse,shopping-cart,zap,utensils,folder,briefcase,landmark,credit-card,phone,tv,fuel,sparkles"|make_list %}
-            {% endfor %}
-            <button type="button" onclick="document.getElementById('id_icono').value='wallet'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">wallet</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='home'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">home</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='car'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">car</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='shopping-cart'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">shopping-cart</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='heart-pulse'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">heart-pulse</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='zap'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">zap</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='utensils'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">utensils</button>
-            <button type="button" onclick="document.getElementById('id_icono').value='folder'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40">folder</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='wallet'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">wallet</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='home'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">home</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='car'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">car</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='shopping-cart'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">shopping-cart</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='heart-pulse'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">heart-pulse</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='zap'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">zap</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='utensils'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">utensils</button>
+            <button type="button" onclick="document.getElementById('id_icono').value='folder'" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 cursor-pointer">folder</button>
           </div>
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.color.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Color Identificativo
           </label>
           {{ form.color }}
+          {% include "partials/_field_errors.html" with field=form.color %}
         </div>
       </div>
 
-      <div class="flex items-center space-x-2.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800">
-        {{ form.es_fijo }}
-        <label for="id_es_fijo" class="text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
-          ¿Representa por defecto conceptos fijos/recurrentes mensuales?
-        </label>
-      </div>
-
       <div>
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="{{ form.descripcion.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
           Descripción u Observaciones
         </label>
         {{ form.descripcion }}
+        {% include "partials/_field_errors.html" with field=form.descripcion %}
       </div>
 
       <div class="pt-4 flex items-center justify-end space-x-3">

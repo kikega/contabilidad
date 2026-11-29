@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Cuentas de Ahorro & Evolución Anual | EcoFamiliar{% endblock %}
+
+{% block head_scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="space-y-6 pb-12">
@@ -64,83 +69,7 @@
   </div>
 
   <!-- 2. Tarjetas KPI de Resumen Estadístico -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    
-    <!-- KPI 1: Patrimonio Total Ahorrado -->
-    <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs relative overflow-hidden">
-      <div class="flex items-center justify-between text-slate-400 mb-2">
-        <span class="text-xs font-bold uppercase tracking-wider">Ahorro Total Actual</span>
-        <div class="w-8 h-8 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
-          <i data-lucide="vault" class="w-4 h-4"></i>
-        </div>
-      </div>
-      <div class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight" id="kpi-total-ahorro">
-        {{ resumen.kpis.total_ahorro_actual|floatformat:2 }} €
-      </div>
-      <div class="mt-2 flex items-center justify-between text-[11px] text-slate-400 font-medium">
-        <span>Suma de {{ resumen.kpis.num_cuentas }} cuentas activas</span>
-        {% if resumen.kpis.porcentaje_meta %}
-        <span class="text-cyan-600 dark:text-cyan-400 font-bold">{{ resumen.kpis.porcentaje_meta }}% meta</span>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- KPI 2: Crecimiento Anual -->
-    <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs relative overflow-hidden">
-      <div class="flex items-center justify-between text-slate-400 mb-2">
-        <span class="text-xs font-bold uppercase tracking-wider">Crecimiento en {{ anio_actual }}</span>
-        <div class="w-8 h-8 rounded-xl {% if resumen.kpis.crecimiento_anio_importe >= 0 %}bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400{% else %}bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400{% endif %} flex items-center justify-center">
-          <i data-lucide="trending-up" class="w-4 h-4"></i>
-        </div>
-      </div>
-      <div class="text-2xl sm:text-3xl font-black {% if resumen.kpis.crecimiento_anio_importe >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-rose-600 dark:text-rose-400{% endif %} tracking-tight">
-        {% if resumen.kpis.crecimiento_anio_importe > 0 %}+{% endif %}{{ resumen.kpis.crecimiento_anio_importe|floatformat:2 }} €
-      </div>
-      <div class="mt-2 text-[11px] text-slate-400 font-medium flex items-center">
-        <span>Variación acumulada: </span>
-        <span class="ml-1 font-bold {% if resumen.kpis.crecimiento_anio_importe >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-rose-600 dark:text-rose-400{% endif %}">
-          {% if resumen.kpis.crecimiento_anio_importe > 0 %}+{% endif %}{{ resumen.kpis.crecimiento_anio_porcentaje }}%
-        </span>
-      </div>
-    </div>
-
-    <!-- KPI 3: Aportación / Variación Último Mes -->
-    <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs relative overflow-hidden">
-      <div class="flex items-center justify-between text-slate-400 mb-2">
-        <span class="text-xs font-bold uppercase tracking-wider">Variación Último Mes</span>
-        <div class="w-8 h-8 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
-          <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
-        </div>
-      </div>
-      <div class="text-2xl sm:text-3xl font-black {% if resumen.kpis.aportacion_ultimo_mes_importe >= 0 %}text-slate-900 dark:text-white{% else %}text-rose-600 dark:text-rose-400{% endif %} tracking-tight">
-        {% if resumen.kpis.aportacion_ultimo_mes_importe > 0 %}+{% endif %}{{ resumen.kpis.aportacion_ultimo_mes_importe|floatformat:2 }} €
-      </div>
-      <div class="mt-2 text-[11px] text-slate-400 font-medium">
-        <span>Incremento vs. mes anterior ({% if resumen.kpis.aportacion_ultimo_mes_importe > 0 %}+{% endif %}{{ resumen.kpis.aportacion_ultimo_mes_porcentaje }}%)</span>
-      </div>
-    </div>
-
-    <!-- KPI 4: Cuentas y Metas -->
-    <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs relative overflow-hidden">
-      <div class="flex items-center justify-between text-slate-400 mb-2">
-        <span class="text-xs font-bold uppercase tracking-wider">Objetivo de Ahorro</span>
-        <div class="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-          <i data-lucide="target" class="w-4 h-4"></i>
-        </div>
-      </div>
-      <div class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-        {% if resumen.kpis.total_meta_ahorro > 0 %}
-          {{ resumen.kpis.total_meta_ahorro|floatformat:0 }} €
-        {% else %}
-          Sin meta
-        {% endif %}
-      </div>
-      <div class="mt-2 text-[11px] text-slate-400 font-medium">
-        <span>{{ resumen.kpis.num_cuentas }} cuentas registradas</span>
-      </div>
-    </div>
-
-  </div>
+  {% include "finanzas/partials/ahorros_kpis.html" %}
 
   <!-- 3. Matriz Anual Interactiva -->
   <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
@@ -209,15 +138,13 @@
 
 </div>
 
-<!-- MODAL POPUP PARA REGISTRAR / EDITAR SALDO MENSUAL -->
-<div 
+<!-- MODAL NATIVO <dialog> PARA REGISTRAR / EDITAR SALDO MENSUAL -->
+<dialog 
   id="modal-saldo" 
-  class="hidden fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
-  tabindex="-1"
-  aria-modal="true"
-  role="dialog"
+  aria-labelledby="modal-saldo-titulo"
+  class="m-auto p-0 bg-transparent backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)] overflow-visible"
 >
-  <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 max-w-md w-full p-6 relative animate-fade-in" onclick="event.stopPropagation()">
+  <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 w-full p-6 relative animate-fade-in">
     
     <!-- Encabezado del Modal -->
     <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-200/80 dark:border-slate-800">
@@ -235,10 +162,16 @@
       <button 
         type="button" 
         onclick="cerrarModalSaldo()" 
-        class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        aria-label="Cerrar modal"
+        class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
       >
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
+    </div>
+
+    <!-- Error de red/servidor en modal -->
+    <div id="modal-saldo-error" class="hidden mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300" role="alert">
+      No se pudo guardar el saldo. Comprueba los datos e inténtalo de nuevo.
     </div>
 
     <!-- Formulario HTMX dentro del Modal -->
@@ -254,7 +187,7 @@
 
       <!-- Selección de Cuenta -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="modal-cuenta-id" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
           Cuenta / Fondo de Ahorro
         </label>
         <select 
@@ -272,7 +205,7 @@
       <!-- Selección de Año y Mes -->
       <div class="grid grid-cols-2 gap-3">
         <div>
-          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="modal-anio" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
             Año
           </label>
           <select 
@@ -288,7 +221,7 @@
         </div>
 
         <div>
-          <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="modal-mes" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
             Mes
           </label>
           <select 
@@ -306,7 +239,7 @@
 
       <!-- Saldo a Fin de Mes -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="modal-saldo-input" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
           Saldo Consolidado a Fin de Mes (€) *
         </label>
         <div class="relative">
@@ -325,7 +258,7 @@
 
       <!-- Notas del Mes -->
       <div>
-        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="modal-notas-input" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
           Observaciones del mes (opcional)
         </label>
         <input 
@@ -365,7 +298,7 @@
       </div>
     </form>
   </div>
-</div>
+</dialog>
 
 <!-- Scripts de Inicialización de Chart.js y Gestión del Modal -->
 {{ graficos|json_script:"graficos-ahorros-data" }}
@@ -373,9 +306,10 @@
   let chartEvolucion = null;
   let chartDistribucion = null;
 
-  const graficosDataInicial = JSON.parse(document.getElementById('graficos-ahorros-data').textContent);
+  let graficosDataActual = JSON.parse(document.getElementById('graficos-ahorros-data').textContent);
 
   function inicializarGraficos(datos) {
+    graficosDataActual = datos;
     const isDark = document.documentElement.classList.contains('dark');
     const textColor = isDark ? '#94a3b8' : '#64748b';
     const gridColor = isDark ? 'rgba(51, 65, 85, 0.4)' : 'rgba(226, 232, 240, 0.8)';
@@ -487,7 +421,14 @@
 
   // Inicializar al cargar la página
   document.addEventListener('DOMContentLoaded', () => {
-    inicializarGraficos(graficosDataInicial);
+    inicializarGraficos(graficosDataActual);
+  });
+
+  // Re-dibujar gráficos al alternar el modo oscuro
+  window.addEventListener('themechange', () => {
+    if (graficosDataActual) {
+      inicializarGraficos(graficosDataActual);
+    }
   });
 
   // Escuchar evento disparado por HTMX cuando se actualiza un saldo
@@ -502,10 +443,19 @@
     lucide.createIcons();
   });
 
-  // Al enviar con éxito el formulario del modal, cerrarlo
+  // Al enviar el formulario del modal, cerrarlo solo si la petición tuvo éxito
   document.body.addEventListener('htmx:afterRequest', function(evt) {
     if (evt.detail && evt.detail.elt && evt.detail.elt.id === 'form-modal-saldo') {
-      cerrarModalSaldo();
+      const errorBox = document.getElementById('modal-saldo-error');
+      const inputSaldo = document.getElementById('modal-saldo-input');
+      if (inputSaldo) inputSaldo.required = true;
+
+      if (evt.detail.successful) {
+        errorBox?.classList.add('hidden');
+        cerrarModalSaldo();
+      } else {
+        errorBox?.classList.remove('hidden');
+      }
     }
   });
 
@@ -513,6 +463,8 @@
   function abrirModalSaldo(cuentaId, anio, mes, saldo, notas) {
     const modal = document.getElementById('modal-saldo');
     if (!modal) return;
+
+    document.getElementById('modal-saldo-error')?.classList.add('hidden');
 
     if (cuentaId) {
       document.getElementById('modal-cuenta-id').value = cuentaId;
@@ -525,6 +477,7 @@
     }
     
     const inputSaldo = document.getElementById('modal-saldo-input');
+    inputSaldo.required = true;
     inputSaldo.value = saldo || '';
     
     document.getElementById('modal-notas-input').value = notas || '';
@@ -536,7 +489,9 @@
       btnBorrar?.classList.add('hidden');
     }
 
-    modal.classList.remove('hidden');
+    if (!modal.open) {
+      modal.showModal();
+    }
     setTimeout(() => {
       inputSaldo.focus();
       inputSaldo.select();
@@ -545,22 +500,19 @@
 
   function cerrarModalSaldo() {
     const modal = document.getElementById('modal-saldo');
-    if (modal) modal.classList.add('hidden');
+    if (modal && modal.open) modal.close();
   }
 
   function borrarSaldoActual() {
     if (confirm('¿Deseas eliminar el registro de saldo de este mes?')) {
       const inputSaldo = document.getElementById('modal-saldo-input');
+      inputSaldo.required = false;
       inputSaldo.value = '';
       document.getElementById('form-modal-saldo').requestSubmit();
     }
   }
 
-  // Cerrar al pulsar Escape o al hacer clic fuera
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') cerrarModalSaldo();
-  });
-
+  // Light-dismiss al hacer clic fuera del contenido del <dialog> (Escape lo gestiona el navegador)
   const modalSaldoEl = document.getElementById('modal-saldo');
   if (modalSaldoEl) {
     modalSaldoEl.addEventListener('click', (e) => {

@@ -31,44 +31,48 @@
       <input type="hidden" name="next" value="{{ next_url }}">
       {% endif %}
 
+      {% include "partials/_form_errors.html" %}
+
       <div>
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="{{ form.elemento.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
           Elemento / Concepto de Ingreso *
         </label>
         {{ form.elemento }}
-        {% if form.elemento.errors %}
-        <p class="text-[11px] text-rose-600 mt-1">{{ form.elemento.errors.0 }}</p>
-        {% endif %}
+        {% include "partials/_field_errors.html" with field=form.elemento %}
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.monto.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Importe (€) *
           </label>
           {{ form.monto }}
+          {% include "partials/_field_errors.html" with field=form.monto %}
         </div>
 
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+          <label for="{{ form.fecha.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
             Fecha de Cobro *
           </label>
           {{ form.fecha }}
+          {% include "partials/_field_errors.html" with field=form.fecha %}
         </div>
       </div>
 
       <div>
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="{{ form.descripcion.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
           Concepto o Descripción
         </label>
         {{ form.descripcion }}
+        {% include "partials/_field_errors.html" with field=form.descripcion %}
       </div>
 
       <div>
-        <label class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+        <label for="{{ form.notas.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
           Notas / Observaciones
         </label>
         {{ form.notas }}
+        {% include "partials/_field_errors.html" with field=form.notas %}
       </div>
 
       <div class="pt-4 flex items-center justify-end space-x-3">

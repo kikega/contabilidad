@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Comunidad · Juntas y Actas - Gestión Económica{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  {% include "comunidad/_cabecera.html" %}
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Próxima junta</span>
+        {% if proxima_junta %}
+        <div class="text-2xl font-black text-slate-900 dark:text-white mt-1">{{ proxima_junta.fecha_reunion|date:"d/m/Y" }}</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">{{ proxima_junta.get_tipo_display }}</div>
+        {% else %}
+        <div class="text-sm font-medium text-slate-400 mt-2">Sin juntas programadas</div>
+        {% endif %}
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+        <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Última junta celebrada</span>
+        {% if ultima_junta %}
+        <div class="text-2xl font-black text-slate-900 dark:text-white mt-1">{{ ultima_junta.fecha_reunion|date:"d/m/Y" }}</div>
+        <div class="text-[11px] text-slate-400 mt-0.5">{{ ultima_junta.get_tipo_display }}</div>
+        {% else %}
+        <div class="text-sm font-medium text-slate-400 mt-2">Sin registros</div>
+        {% endif %}
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+        <i data-lucide="calendar-days" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Actas pendientes</span>
+        <div class="text-2xl font-black {% if num_actas_pendientes %}text-amber-600 dark:text-amber-400{% else %}text-emerald-600 dark:text-emerald-400{% endif %} mt-1">
+          {{ num_actas_pendientes }} <span class="text-sm font-medium text-slate-400">sin PDF</span>
+        </div>
+      </div>
+      <div class="w-10 h-10 rounded-xl {% if num_actas_pendientes %}bg-amber-50 dark:bg-amber-950/60 text-amber-500{% else %}bg-emerald-50 dark:bg-emerald-950/60 text-emerald-500{% endif %} flex items-center justify-center">
+        <i data-lucide="file-warning" class="w-5 h-5"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filtro por año -->
+  <form method="GET" class="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+    <div>
+      <label for="f-ejercicio" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Año</label>
+      <select id="f-ejercicio" name="ejercicio" onchange="this.form.submit()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+        <option value="">Todos</option>
+        {% for anio in ejercicios %}
+        <option value="{{ anio }}" {% if ejercicio_actual == anio|stringformat:"s" %}selected{% endif %}>{{ anio }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <noscript><button type="submit" class="px-3 py-1.5 rounded-lg text-sm bg-cyan-600 text-white">Filtrar</button></noscript>
+  </form>
+
+  <!-- Tabla de juntas -->
+  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs">
+        <thead class="bg-slate-50/75 dark:bg-slate-800/50 text-slate-400 uppercase tracking-wider font-semibold">
+          <tr>
+            <th class="px-6 py-3.5">Fecha</th>
+            <th class="px-6 py-3.5">Junta / Orden del día</th>
+            <th class="px-6 py-3.5">Observaciones</th>
+            <th class="px-6 py-3.5 text-center">Acta</th>
+            <th class="px-6 py-3.5 text-right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/60 bg-white dark:bg-slate-900">
+          {% for acta in actas %}
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors align-top">
+            <td class="px-6 py-4 whitespace-nowrap">
+              <div class="font-semibold text-slate-800 dark:text-slate-200">{{ acta.fecha_reunion|date:"d/m/Y" }}</div>
+              {% if acta.es_futura %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 mt-1">Programada</span>
+              {% endif %}
+            </td>
+
+            <td class="px-6 py-4">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold {% if acta.tipo == 'EXTRAORDINARIA' %}bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300{% else %}bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300{% endif %}">
+                {{ acta.get_tipo_display }}
+              </span>
+              <div class="font-bold text-slate-900 dark:text-white text-sm mt-1">{{ acta.titulo }}</div>
+            </td>
+
+            <td class="px-6 py-4 text-slate-600 dark:text-slate-300">
+              {% if acta.observaciones %}
+              <div class="max-w-lg whitespace-pre-line line-clamp-3" title="{{ acta.observaciones }}">{{ acta.observaciones }}</div>
+              {% else %}
+              <span class="text-slate-300 dark:text-slate-600">—</span>
+              {% endif %}
+            </td>
+
+            <td class="px-6 py-4 whitespace-nowrap text-center">
+              {% if acta.documento %}
+              <a href="{% url 'comunidad:acta_documento' acta.pk %}" target="_blank" rel="noopener" title="Ver acta: {{ acta.nombre_documento }}" aria-label="Ver acta de la junta del {{ acta.fecha_reunion|date:'d/m/Y' }}" class="inline-flex items-center p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+              </a>
+              {% elif acta.es_futura %}
+              <span class="text-slate-300 dark:text-slate-600">—</span>
+              {% else %}
+              <span title="Acta pendiente de recibir" class="inline-flex p-1.5 text-amber-500"><i data-lucide="file-warning" class="w-4 h-4"></i></span>
+              {% endif %}
+            </td>
+
+            <td class="px-6 py-4 whitespace-nowrap text-right space-x-1">
+              <a href="{% url 'comunidad:acta_update' acta.pk %}" title="Editar" aria-label="Editar junta del {{ acta.fecha_reunion|date:'d/m/Y' }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </a>
+              <form method="POST" action="{% url 'comunidad:acta_delete' acta.pk %}" class="inline-block" onsubmit="return confirm('¿Eliminar esta junta y su acta?');">
+                {% csrf_token %}
+                <button type="submit" aria-label="Eliminar junta del {{ acta.fecha_reunion|date:'d/m/Y' }}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="px-6 py-12 text-center text-slate-400">
+              <div class="flex flex-col items-center justify-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+                  <i data-lucide="gavel" class="w-6 h-6"></i>
+                </div>
+                <p class="font-medium text-sm text-slate-600 dark:text-slate-300">No hay juntas registradas</p>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

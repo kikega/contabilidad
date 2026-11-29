@@ -19,3 +19,7 @@ db.sqlite3
 # Node / Tailwind build
 node_modules/
 static/css/tailwind.min.css
+
+# Archivos subidos y hojas de datos personales
+media/
+*.ods

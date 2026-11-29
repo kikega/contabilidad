@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+
+{% block title %}Comunidad · Recibos - Gestión Económica{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  {% include "comunidad/_cabecera.html" %}
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Total emitido</span>
+        <div class="text-2xl font-black text-slate-900 dark:text-white mt-1">{{ total_emitido|floatformat:2 }} <span class="text-sm font-medium text-slate-400">€</span></div>
+        <div class="text-[11px] text-slate-400 mt-0.5">Cuotas {{ total_cuotas|floatformat:2 }} € · Derramas {{ total_derramas|floatformat:2 }} €{% if total_otros %} · Otros {{ total_otros|floatformat:2 }} €{% endif %}</div>
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+        <i data-lucide="receipt" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pagado</span>
+          {% if ejercicio_actual != "todos" and ejercicio_liquidado and not tipo_actual and not estado_actual %}
+          <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">Liquidado</span>
+          {% endif %}
+        </div>
+        <div class="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{{ total_pagado|floatformat:2 }} <span class="text-sm font-medium text-slate-400">€</span></div>
+        {% if num_sin_justificante %}
+        <div class="text-[11px] text-amber-600 dark:text-amber-400 mt-0.5">{{ num_sin_justificante }} pagado{{ num_sin_justificante|pluralize }} sin justificante</div>
+        {% endif %}
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-500 flex items-center justify-center">
+        <i data-lucide="circle-check-big" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Pendiente</span>
+        <div class="text-2xl font-black {% if num_pendientes %}text-rose-600 dark:text-rose-400{% else %}text-slate-900 dark:text-white{% endif %} mt-1">{{ total_pendiente|floatformat:2 }} <span class="text-sm font-medium text-slate-400">€</span></div>
+        <div class="text-[11px] text-slate-400 mt-0.5">
+          {{ num_pendientes }} recibo{{ num_pendientes|pluralize }} sin pagar
+          {% if saldo_global_pendiente and saldo_global_pendiente != total_pendiente %}
+          · <a href="?ejercicio=todos&amp;estado=pendiente" class="text-rose-600 dark:text-rose-400 font-semibold hover:underline">Saldo global: {{ saldo_global_pendiente|floatformat:2 }} €</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="w-10 h-10 rounded-xl {% if num_pendientes %}bg-rose-50 dark:bg-rose-950/60 text-rose-500{% else %}bg-slate-100 dark:bg-slate-800 text-slate-500{% endif %} flex items-center justify-center">
+        <i data-lucide="clock" class="w-5 h-5"></i>
+      </div>
+    </div>
+
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
+      <div>
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Próxima junta</span>
+        {% if proxima_junta %}
+        <div class="text-2xl font-black text-slate-900 dark:text-white mt-1">{{ proxima_junta.fecha_reunion|date:"d/m/Y" }}</div>
+        <div class="text-[11px] text-slate-400 mt-0.5 truncate max-w-[180px]" title="{{ proxima_junta.titulo }}">{{ proxima_junta.titulo }}</div>
+        {% else %}
+        <div class="text-sm font-medium text-slate-400 mt-2">Sin juntas programadas</div>
+        {% endif %}
+      </div>
+      <div class="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center">
+        <i data-lucide="calendar-clock" class="w-5 h-5"></i>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filtros -->
+  <form method="GET" class="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+    <div>
+      <label for="f-ejercicio" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Ejercicio</label>
+      <select id="f-ejercicio" name="ejercicio" onchange="this.form.submit()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+        {% for anio in ejercicios %}
+        <option value="{{ anio }}" {% if ejercicio_actual == anio|stringformat:"s" %}selected{% endif %}>{{ anio }}</option>
+        {% endfor %}
+        <option value="todos" {% if ejercicio_actual == "todos" %}selected{% endif %}>Todos</option>
+      </select>
+    </div>
+    <div>
+      <label for="f-tipo" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Tipo</label>
+      <select id="f-tipo" name="tipo" onchange="this.form.submit()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+        <option value="">Todos</option>
+        {% for valor, nombre in tipos %}
+        <option value="{{ valor }}" {% if tipo_actual == valor %}selected{% endif %}>{{ nombre }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="f-estado" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Estado</label>
+      <select id="f-estado" name="estado" onchange="this.form.submit()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+        <option value="">Todos</option>
+        <option value="pagado" {% if estado_actual == "pagado" %}selected{% endif %}>Pagados</option>
+        <option value="pendiente" {% if estado_actual == "pendiente" %}selected{% endif %}>Pendientes</option>
+      </select>
+    </div>
+    <noscript><button type="submit" class="px-3 py-1.5 rounded-lg text-sm bg-cyan-600 text-white">Filtrar</button></noscript>
+  </form>
+
+  <!-- Tabla de recibos -->
+  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs tabular-nums">
+        <thead class="bg-slate-50/75 dark:bg-slate-800/50 text-slate-400 uppercase tracking-wider font-semibold">
+          <tr>
+            <th class="px-6 py-3.5">Periodo</th>
+            <th class="px-6 py-3.5">Tipo / Concepto</th>
+            <th class="px-6 py-3.5">Emisión</th>
+            <th class="px-6 py-3.5">Pago</th>
+            <th class="px-6 py-3.5 text-right">Importe</th>
+            <th class="px-6 py-3.5 text-center">Justificante</th>
+            <th class="px-6 py-3.5 text-right">Acciones</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/60 bg-white dark:bg-slate-900">
+          {% for recibo in recibos %}
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors align-top">
+            <td class="px-6 py-4 whitespace-nowrap font-semibold text-slate-800 dark:text-slate-200">{{ recibo.periodo_display }}</td>
+
+            <td class="px-6 py-4">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold {% if recibo.tipo == 'DERRAMA' %}bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-300{% elif recibo.tipo == 'OTROS' %}bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300{% else %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300{% endif %}">
+                {{ recibo.get_tipo_display }}
+              </span>
+              <div class="font-bold text-slate-900 dark:text-white text-sm mt-1">{{ recibo.concepto }}</div>
+              {% if recibo.observaciones %}
+              <div class="text-[11px] text-slate-400 mt-0.5 max-w-md line-clamp-2" title="{{ recibo.observaciones }}">{{ recibo.observaciones }}</div>
+              {% endif %}
+            </td>
+
+            <td class="px-6 py-4 whitespace-nowrap text-slate-600 dark:text-slate-300">
+              {{ recibo.fecha_emision|date:"d/m/Y"|default:"—" }}
+            </td>
+
+            <td class="px-6 py-4 whitespace-nowrap">
+              {% if recibo.pagado %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+                <i data-lucide="check" class="w-3 h-3 mr-1"></i>{{ recibo.fecha_pago|date:"d/m/Y" }}
+              </span>
+              {% else %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800">
+                <i data-lucide="clock" class="w-3 h-3 mr-1"></i>Pendiente
+              </span>
+              {% endif %}
+            </td>
+
+            <td class="px-6 py-4 whitespace-nowrap text-right font-black text-slate-900 dark:text-white text-sm">{{ recibo.importe|floatformat:2 }} €</td>
+
+            <td class="px-6 py-4 whitespace-nowrap text-center">
+              {% if recibo.justificante %}
+              <a href="{% url 'comunidad:recibo_justificante' recibo.pk %}" target="_blank" rel="noopener" title="Ver justificante: {{ recibo.nombre_justificante }}" aria-label="Ver justificante de {{ recibo.concepto }}" class="inline-flex items-center p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors">
+                <i data-lucide="file-text" class="w-4 h-4"></i>
+              </a>
+              {% elif recibo.pagado %}
+              <span title="Pagado sin justificante adjunto" class="inline-flex p-1.5 text-amber-500"><i data-lucide="file-warning" class="w-4 h-4"></i></span>
+              {% else %}
+              <span class="text-slate-300 dark:text-slate-600">—</span>
+              {% endif %}
+            </td>
+
+            <td class="px-6 py-4 whitespace-nowrap text-right space-x-1">
+              <a href="{% url 'comunidad:recibo_update' recibo.pk %}" title="Editar" aria-label="Editar recibo {{ recibo.concepto }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </a>
+              <form method="POST" action="{% url 'comunidad:recibo_delete' recibo.pk %}" class="inline-block" onsubmit="return confirm('¿Eliminar este recibo y su justificante?');">
+                {% csrf_token %}
+                <button type="submit" aria-label="Eliminar recibo {{ recibo.concepto }}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="px-6 py-12 text-center text-slate-400">
+              <div class="flex flex-col items-center justify-center">
+                <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 mb-3">
+                  <i data-lucide="receipt" class="w-6 h-6"></i>
+                </div>
+                <p class="font-medium text-sm text-slate-600 dark:text-slate-300">No hay recibos para los filtros seleccionados</p>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+{% endblock %}
