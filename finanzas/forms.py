@@ -7,7 +7,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from finanzas.models import Categoria, Elemento, Gasto, Ingreso
+from finanzas.models import Categoria, CuentaAhorro, Elemento, Gasto, Ingreso, TransferenciaAhorro
 
 # Estilos base para inputs con Tailwind CSS y soporte de Dark Mode
 INPUT_CLASSES = (
@@ -421,4 +421,71 @@ class RegistroSaldoMensualForm(forms.Form):
             attrs={"class": INPUT_CLASSES, "placeholder": "Notas del mes (opcional)"}
         ),
     )
+
+
+class TransferenciaAhorroForm(forms.ModelForm):
+    """Formulario para registrar aportaciones o retiradas entre cuenta corriente y cuentas de ahorro."""
+
+    actualizar_saldo = forms.BooleanField(
+        required=False,
+        initial=False,
+        label=_("Actualizar saldo mensual automáticamente"),
+        help_text=_(
+            "Aplica esta aportación o retirada sobre el último saldo registrado de la cuenta en el mes indicado."
+        ),
+        widget=forms.CheckboxInput(attrs={"class": CHECKBOX_CLASSES}),
+    )
+
+    class Meta:
+        model = TransferenciaAhorro
+        fields = ["cuenta", "tipo", "monto", "fecha", "concepto", "notas"]
+        widgets = {
+            "cuenta": forms.Select(attrs={"class": SELECT_CLASSES}),
+            "tipo": forms.Select(attrs={"class": SELECT_CLASSES}),
+            "monto": forms.NumberInput(
+                attrs={
+                    "class": INPUT_CLASSES,
+                    "placeholder": "0.00",
+                    "step": "0.01",
+                    "min": "0.01",
+                }
+            ),
+            "fecha": forms.DateInput(
+                format="%d/%m/%Y",
+                attrs={
+                    "class": DATEPICKER_CLASSES,
+                    "placeholder": "dd/mm/aaaa",
+                    "autocomplete": "off",
+                },
+            ),
+            "concepto": forms.TextInput(
+                attrs={
+                    "class": INPUT_CLASSES,
+                    "placeholder": "Ej: Aportación mensual ahorro, Retirada para imprevisto...",
+                }
+            ),
+            "notas": forms.Textarea(
+                attrs={
+                    "class": INPUT_CLASSES,
+                    "rows": 3,
+                    "placeholder": "Observaciones opcionales...",
+                }
+            ),
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if "fecha" in self.fields:
+            self.fields["fecha"].input_formats = DATE_INPUT_FORMATS
+
+        ids_extra: list = []
+        if self.instance and self.instance.pk and self.instance.cuenta_id:
+            ids_extra = [self.instance.cuenta_id]
+
+        self.fields["cuenta"].queryset = CuentaAhorro.objects.filter(
+            Q(activo=True) | Q(pk__in=ids_extra)
+        ).order_by("nombre")
+
+        if self.instance and self.instance.pk:
+            self.fields.pop("actualizar_saldo", None)
 

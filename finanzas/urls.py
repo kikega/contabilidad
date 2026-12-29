@@ -26,6 +26,9 @@ from finanzas.views import (
     IngresoDeleteView,
     IngresoUpdateView,
     TransaccionesTablaHtmxView,
+    TransferenciaAhorroCreateView,
+    TransferenciaAhorroDeleteView,
+    TransferenciaAhorroUpdateView,
 )
 
 app_name = "finanzas"
@@ -41,6 +44,9 @@ urlpatterns = [
     path("ahorros/cuentas/nueva/", CuentaAhorroCreateView.as_view(), name="cuenta_ahorro_create"),
     path("ahorros/cuentas/<int:pk>/editar/", CuentaAhorroUpdateView.as_view(), name="cuenta_ahorro_update"),
     path("ahorros/cuentas/<int:pk>/eliminar/", CuentaAhorroDeleteView.as_view(), name="cuenta_ahorro_delete"),
+    path("ahorros/transferencias/nueva/", TransferenciaAhorroCreateView.as_view(), name="transferencia_create"),
+    path("ahorros/transferencias/<int:pk>/editar/", TransferenciaAhorroUpdateView.as_view(), name="transferencia_update"),
+    path("ahorros/transferencias/<int:pk>/eliminar/", TransferenciaAhorroDeleteView.as_view(), name="transferencia_delete"),
     path("administracion/", AdministracionView.as_view(), name="administracion"),
     
     # Categorías

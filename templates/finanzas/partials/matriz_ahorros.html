@@ -85,7 +85,9 @@
 
         <td class="px-3 py-2.5 text-right whitespace-nowrap">
           {% if row.total is not None %}
-          <div class="font-black text-slate-900 dark:text-white text-xs">{{ row.total|floatformat:2 }} €</div>
+          <div class="font-black text-slate-900 dark:text-white text-xs" {% if row.tiene_arrastre %}title="Incluye último saldo conocido de cuentas sin registro este mes"{% endif %}>
+            {{ row.total|floatformat:2 }} €{% if row.tiene_arrastre %}<span class="text-amber-500 ml-0.5">*</span>{% endif %}
+          </div>
           {% if row.variacion_mes != 0 %}
           <div class="text-[10px] font-semibold {% if row.variacion_mes > 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-rose-600 dark:text-rose-400{% endif %}">
             {% if row.variacion_mes > 0 %}+{% endif %}{{ row.variacion_mes|floatformat:2 }} €

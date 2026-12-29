@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}{% if object %}Editar Transferencia{% else %}Nueva Transferencia de Ahorro{% endif %} | EcoFamiliar{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto py-6">
+
+  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-6 sm:p-8">
+
+    <!-- Encabezado -->
+    <div class="flex items-center space-x-3 mb-6 pb-6 border-b border-slate-200/80 dark:border-slate-800">
+      <div class="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shadow-xs">
+        <i data-lucide="arrow-left-right" class="w-6 h-6"></i>
+      </div>
+      <div>
+        <h1 class="text-xl font-bold text-slate-900 dark:text-white">
+          {% if object %}Editar Transferencia de Ahorro{% else %}Registrar Transferencia de Ahorro{% endif %}
+        </h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Traspaso interno entre tu cuenta corriente y una cuenta de ahorro (no afecta a ingresos ni gastos).
+        </p>
+      </div>
+    </div>
+
+    <form method="POST" class="space-y-5">
+      {% csrf_token %}
+      {% if next_url %}
+      <input type="hidden" name="next" value="{{ next_url }}">
+      {% endif %}
+
+      {% include "partials/_form_errors.html" %}
+
+      <!-- Cuenta y Tipo -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="{{ form.cuenta.id_for_label }}" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Cuenta de Ahorro *
+          </label>
+          {{ form.cuenta }}
+          {% include "partials/_field_errors.html" with field=form.cuenta %}
+        </div>
+
+        <div>
+          <label for="{{ form.tipo.id_for_label }}" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Tipo de Movimiento *
+          </label>
+          {{ form.tipo }}
+          {% include "partials/_field_errors.html" with field=form.tipo %}
+        </div>
+      </div>
+
+      <!-- Importe y Fecha -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="{{ form.monto.id_for_label }}" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Importe (€) *
+          </label>
+          {{ form.monto }}
+          {% include "partials/_field_errors.html" with field=form.monto %}
+        </div>
+
+        <div>
+          <label for="{{ form.fecha.id_for_label }}" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            Fecha *
+          </label>
+          {{ form.fecha }}
+          {% include "partials/_field_errors.html" with field=form.fecha %}
+        </div>
+      </div>
+
+      <!-- Concepto -->
+      <div>
+        <label for="{{ form.concepto.id_for_label }}" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+          Concepto (opcional)
+        </label>
+        {{ form.concepto }}
+        {% include "partials/_field_errors.html" with field=form.concepto %}
+      </div>
+
+      <!-- Notas -->
+      <div>
+        <label for="{{ form.notas.id_for_label }}" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+          Observaciones (opcional)
+        </label>
+        {{ form.notas }}
+        {% include "partials/_field_errors.html" with field=form.notas %}
+      </div>
+
+      {% if form.actualizar_saldo %}
+      <div class="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60 flex items-start space-x-3">
+        <div class="pt-0.5">
+          {{ form.actualizar_saldo }}
+        </div>
+        <div>
+          <label for="{{ form.actualizar_saldo.id_for_label }}" class="block text-xs font-bold text-slate-800 dark:text-slate-200 cursor-pointer">
+            {{ form.actualizar_saldo.label }}
+          </label>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            {{ form.actualizar_saldo.help_text }}
+          </p>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Botones -->
+      <div class="pt-6 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-end space-x-3">
+        <a href="{{ next_url|default:'/ahorros/' }}" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          Cancelar
+        </a>
+        <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/30 transition-all cursor-pointer">
+          {% if object %}Guardar Cambios{% else %}Registrar Transferencia{% endif %}
+        </button>
+      </div>
+
+    </form>
+
+  </div>
+
+</div>
+{% endblock %}

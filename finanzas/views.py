@@ -7,7 +7,8 @@ from typing import Any, Dict, Optional
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.paginator import Paginator
-from django.db.models import Prefetch
+from django.db import transaction
+from django.db.models import Prefetch, Q
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse, reverse_lazy
@@ -24,6 +25,7 @@ from finanzas.forms import (
     GastoForm,
     IngresoForm,
     RegistroSaldoMensualForm,
+    TransferenciaAhorroForm,
 )
 from finanzas.models import (
     Categoria,
@@ -32,6 +34,7 @@ from finanzas.models import (
     Gasto,
     Ingreso,
     RegistroSaldoMensual,
+    TransferenciaAhorro,
 )
 from finanzas.services import FinanzasService
 
@@ -112,7 +115,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         fecha_inicio, fecha_fin, anio_actual, mes_actual = FinanzasService.get_periodo_fechas(anio, mes)
 
         kpis = FinanzasService.calcular_kpis(fecha_inicio, fecha_fin)
-        graficos_data = FinanzasService.get_datos_graficos_anuales(anio_actual)
+        graficos_data = FinanzasService.get_datos_graficos_anuales(anio_actual, mes=mes_actual)
         comparativa_anual = FinanzasService.get_comparativa_anual()
 
         meses_lista = [
@@ -120,6 +123,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             (5, "Mayo"), (6, "Junio"), (7, "Julio"), (8, "Agosto"),
             (9, "Septiembre"), (10, "Octubre"), (11, "Noviembre"), (12, "Diciembre")
         ]
+        mes_actual_nombre = FinanzasService.MESES_NOMBRES[mes_actual - 1] if mes_actual else None
 
         context.update({
             "kpis": kpis,
@@ -127,6 +131,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             "comparativa_anual": comparativa_anual,
             "anio_actual": anio_actual,
             "mes_actual": mes_actual,
+            "mes_actual_nombre": mes_actual_nombre,
             "anios_disponibles": anios_disponibles,
             "meses_lista": meses_lista,
             "filtro_form": FiltroFinanzasForm(),
@@ -343,7 +348,8 @@ class GraficosDataApiView(LoginRequiredMixin, View):
     def get(self, request: HttpRequest) -> JsonResponse:
         hoy = timezone.localdate()
         anio = _int_param(request.GET.get("anio"), hoy.year) or hoy.year
-        datos = FinanzasService.get_datos_graficos_anuales(anio)
+        mes = _int_param(request.GET.get("mes"), None, 1, 12)
+        datos = FinanzasService.get_datos_graficos_anuales(anio, mes=mes)
         return JsonResponse(datos)
 
 
@@ -857,4 +863,130 @@ class CuentaAhorroDeleteView(LoginRequiredMixin, DeleteView):
         cuenta.delete()
         messages.info(request, f"Cuenta de ahorro '{nombre}' y sus registros históricos eliminados.")
         return redirect("finanzas:ahorros")
+
+
+# ==============================================================================
+# CRUD TRANSFERENCIAS DE AHORRO (TRASPASOS INTERNOS)
+# ==============================================================================
+
+
+class TransferenciaAhorroCreateView(LoginRequiredMixin, CreateView):
+    """Registro de una aportación o retirada entre cuenta corriente y una cuenta de ahorro."""
+
+    model = TransferenciaAhorro
+    form_class = TransferenciaAhorroForm
+    template_name = "finanzas/transferencia_form.html"
+    success_url = reverse_lazy("finanzas:ahorros")
+
+    def get_initial(self) -> Dict[str, Any]:
+        initial = super().get_initial()
+        cuenta_id = self.request.GET.get("cuenta")
+        tipo = self.request.GET.get("tipo")
+        fecha_param = self.request.GET.get("fecha")
+        if cuenta_id and cuenta_id.isdigit():
+            initial["cuenta"] = int(cuenta_id)
+        if tipo in (TransferenciaAhorro.Tipo.APORTACION, TransferenciaAhorro.Tipo.RETIRADA):
+            initial["tipo"] = tipo
+        if fecha_param:
+            parsed = _parsear_fecha_param(fecha_param)
+            if parsed:
+                initial["fecha"] = parsed
+        return initial
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
+        context["next_url"] = _next_url_valida(self.request, next_url)
+        return context
+
+    def get_success_url(self) -> str:
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
+        return _next_url_valida(self.request, next_url) or str(reverse_lazy("finanzas:ahorros"))
+
+    def form_valid(self, form: TransferenciaAhorroForm) -> HttpResponse:
+        with transaction.atomic():
+            form.instance.usuario = self.request.user
+            response = super().form_valid(form)
+            obj: TransferenciaAhorro = self.object
+            saldo_actualizado = False
+
+            if form.cleaned_data.get("actualizar_saldo"):
+                anio_t = obj.fecha.year
+                mes_t = obj.fecha.month
+                reg_mes = RegistroSaldoMensual.objects.filter(
+                    cuenta=obj.cuenta, anio=anio_t, mes=mes_t
+                ).first()
+                if reg_mes is not None:
+                    saldo_base = reg_mes.saldo
+                else:
+                    reg_prev = (
+                        RegistroSaldoMensual.objects.filter(cuenta=obj.cuenta)
+                        .filter(Q(anio__lt=anio_t) | Q(anio=anio_t, mes__lt=mes_t))
+                        .order_by("-anio", "-mes")
+                        .first()
+                    )
+                    saldo_base = reg_prev.saldo if reg_prev is not None else Decimal("0.00")
+
+                nuevo_saldo = max(Decimal("0.00"), saldo_base + obj.monto_con_signo)
+                RegistroSaldoMensual.objects.update_or_create(
+                    cuenta=obj.cuenta,
+                    anio=anio_t,
+                    mes=mes_t,
+                    defaults={"saldo": nuevo_saldo},
+                )
+                saldo_actualizado = True
+
+        if saldo_actualizado:
+            messages.success(
+                self.request,
+                f"Transferencia registrada y saldo de '{obj.cuenta.nombre}' actualizado automáticamente.",
+            )
+        else:
+            messages.success(self.request, "Transferencia de ahorro registrada correctamente.")
+        return response
+
+
+class TransferenciaAhorroUpdateView(LoginRequiredMixin, UpdateView):
+    """Edición de una transferencia de ahorro existente."""
+
+    model = TransferenciaAhorro
+    form_class = TransferenciaAhorroForm
+    template_name = "finanzas/transferencia_form.html"
+    success_url = reverse_lazy("finanzas:ahorros")
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
+        context["next_url"] = _next_url_valida(self.request, next_url)
+        return context
+
+    def get_success_url(self) -> str:
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
+        return _next_url_valida(self.request, next_url) or str(reverse_lazy("finanzas:ahorros"))
+
+    def form_valid(self, form: TransferenciaAhorroForm) -> HttpResponse:
+        messages.success(self.request, "Transferencia actualizada correctamente.")
+        return super().form_valid(form)
+
+
+class TransferenciaAhorroDeleteView(LoginRequiredMixin, DeleteView):
+    """Eliminación de una transferencia de ahorro."""
+
+    model = TransferenciaAhorro
+    template_name = "finanzas/transferencia_confirm_delete.html"
+    success_url = reverse_lazy("finanzas:ahorros")
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
+        context["next_url"] = _next_url_valida(self.request, next_url)
+        return context
+
+    def get_success_url(self) -> str:
+        next_url = self.request.GET.get("next") or self.request.POST.get("next")
+        return _next_url_valida(self.request, next_url) or str(reverse_lazy("finanzas:ahorros"))
+
+    def delete(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        messages.info(request, "Transferencia de ahorro eliminada.")
+        return super().delete(request, *args, **kwargs)
 

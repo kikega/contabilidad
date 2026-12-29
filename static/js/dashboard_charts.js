@@ -132,48 +132,69 @@ class DashboardChartsManager {
     }
 
     const colors = this.getThemeColors();
-    const ahorroColor = this.isDarkMode() ? '#34D399' : '#10B981';
-    const ahorroBg = this.isDarkMode() ? 'rgba(52, 211, 153, 0.85)' : 'rgba(16, 185, 129, 0.85)';
+    const isDark = this.isDarkMode();
+    const ahorroColor = isDark ? '#34D399' : '#10B981';
+    const ahorroBg = isDark ? 'rgba(52, 211, 153, 0.85)' : 'rgba(16, 185, 129, 0.85)';
+    const variacionBg = isDark ? 'rgba(59, 184, 219, 0.85)' : 'rgba(44, 146, 184, 0.85)';
+    const transfBg = isDark ? 'rgba(167, 139, 250, 0.85)' : 'rgba(139, 92, 246, 0.85)';
+
     const anios = data.anios || [];
+    const esParcial = data.es_parcial || [];
+    const labels = anios.map((a, i) => (esParcial[i] ? `${a}*` : String(a)));
     const ahorro = data.ahorro || [];
-    const gastos = data.gastos || [];
+    const variacion = data.ahorro_variacion || [];
+    const transferencias = data.transferencias_netas || [];
 
     const tendencia = this._calcularTendenciaLineal(anios, ahorro);
+
+    const datasets = [
+      {
+        label: 'Ahorro en Cuentas (€)',
+        data: ahorro,
+        backgroundColor: ahorroBg,
+        borderRadius: 6,
+        barPercentage: 0.65,
+        categoryPercentage: 0.55,
+      },
+      {
+        label: 'Variación Anual (€)',
+        data: variacion,
+        backgroundColor: variacionBg,
+        borderRadius: 6,
+        barPercentage: 0.65,
+        categoryPercentage: 0.55,
+      },
+    ];
+
+    if (transferencias.some((v) => v !== 0)) {
+      datasets.push({
+        label: 'Transferido Neto (€)',
+        data: transferencias,
+        backgroundColor: transfBg,
+        borderRadius: 6,
+        barPercentage: 0.65,
+        categoryPercentage: 0.55,
+      });
+    }
+
+    datasets.push({
+      type: 'line',
+      label: 'Tendencia del Ahorro',
+      data: tendencia,
+      borderColor: ahorroColor,
+      borderWidth: 2.5,
+      borderDash: [6, 4],
+      pointRadius: 0,
+      pointHoverRadius: 0,
+      fill: false,
+      tension: 0,
+    });
 
     this.chartAhorroAcumulado = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: anios,
-        datasets: [
-          {
-            label: 'Ahorro (€)',
-            data: ahorro,
-            backgroundColor: ahorroBg,
-            borderRadius: 6,
-            barPercentage: 0.45,
-            categoryPercentage: 0.5,
-          },
-          {
-            label: 'Gastos (€)',
-            data: gastos,
-            backgroundColor: colors.gastosBg,
-            borderRadius: 6,
-            barPercentage: 0.45,
-            categoryPercentage: 0.5,
-          },
-          {
-            type: 'line',
-            label: 'Tendencia del Ahorro',
-            data: tendencia,
-            borderColor: ahorroColor,
-            borderWidth: 2.5,
-            borderDash: [6, 4],
-            pointRadius: 0,
-            pointHoverRadius: 0,
-            fill: false,
-            tension: 0,
-          },
-        ],
+        labels: labels,
+        datasets: datasets,
       },
       options: {
         responsive: true,
@@ -215,7 +236,7 @@ class DashboardChartsManager {
             ticks: {
               color: colors.textColor,
               font: { size: 11 },
-              callback: (value) => `${value} €`,
+              callback: (value) => `${value.toLocaleString('es-ES')} €`,
             },
           },
         },
@@ -344,36 +365,49 @@ class DashboardChartsManager {
     }
 
     const colors = this.getThemeColors();
-    const ahorroBg = this.isDarkMode() ? 'rgba(52, 211, 153, 0.8)' : 'rgba(16, 185, 129, 0.85)';
+    const isDark = this.isDarkMode();
+    const ahorroBg = isDark ? 'rgba(52, 211, 153, 0.85)' : 'rgba(16, 185, 129, 0.85)';
+    const balanceBg = isDark ? 'rgba(251, 191, 36, 0.85)' : 'rgba(245, 158, 11, 0.85)';
+    const anios = data.anios || [];
+    const esParcial = data.es_parcial || [];
+    const labels = anios.map((a, i) => (esParcial[i] ? `${a}*` : String(a)));
 
     this.chartComparativa = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: data.anios,
+        labels: labels,
         datasets: [
           {
             label: 'Ingresos (€)',
             data: data.ingresos,
             backgroundColor: colors.ingresosBg,
             borderRadius: 6,
-            barPercentage: 0.7,
-            categoryPercentage: 0.55,
+            barPercentage: 0.75,
+            categoryPercentage: 0.65,
           },
           {
             label: 'Gastos (€)',
             data: data.gastos,
             backgroundColor: colors.gastosBg,
             borderRadius: 6,
-            barPercentage: 0.7,
-            categoryPercentage: 0.55,
+            barPercentage: 0.75,
+            categoryPercentage: 0.65,
           },
           {
-            label: 'Ahorro (€)',
+            label: 'Balance (Ing. − Gas.) (€)',
+            data: data.balance || [],
+            backgroundColor: balanceBg,
+            borderRadius: 6,
+            barPercentage: 0.75,
+            categoryPercentage: 0.65,
+          },
+          {
+            label: 'Ahorro en Cuentas (€)',
             data: data.ahorro,
             backgroundColor: ahorroBg,
             borderRadius: 6,
-            barPercentage: 0.7,
-            categoryPercentage: 0.55,
+            barPercentage: 0.75,
+            categoryPercentage: 0.65,
           },
         ],
       },

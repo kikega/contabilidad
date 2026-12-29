@@ -15,6 +15,7 @@ from finanzas.models import (
     Gasto,
     Ingreso,
     RegistroSaldoMensual,
+    TransferenciaAhorro,
 )
 
 
@@ -39,16 +40,24 @@ class FinanzasService:
         filtro_ing = Q()
         filtro_gas = Q()
         filtro_aho = Q()
+        filtro_transf = Q()
         if usuario_id:
             filtro_ing = Q(usuario_id=usuario_id)
             filtro_gas = Q(usuario_id=usuario_id)
             filtro_aho = Q(cuenta__usuario_id=usuario_id)
+            filtro_transf = Q(usuario_id=usuario_id)
 
         anios_ingresos = Ingreso.objects.filter(filtro_ing).dates("fecha", "year")
         anios_gastos = Gasto.objects.filter(filtro_gas).dates("fecha", "year")
         anios_ahorros = RegistroSaldoMensual.objects.filter(filtro_aho).values_list("anio", flat=True).distinct()
+        anios_transf = TransferenciaAhorro.objects.filter(filtro_transf).dates("fecha", "year")
 
-        anios_set = {d.year for d in anios_ingresos} | {d.year for d in anios_gastos} | set(anios_ahorros)
+        anios_set = (
+            {d.year for d in anios_ingresos}
+            | {d.year for d in anios_gastos}
+            | set(anios_ahorros)
+            | {d.year for d in anios_transf}
+        )
 
         if not anios_set:
             anios_set.add(hoy.year)
@@ -97,6 +106,190 @@ class FinanzasService:
         return inicio, fin, anio_actual, mes
 
     @classmethod
+    def _calcular_saldos_consolidados_por_mes(
+        cls,
+        usuario_id: Optional[int] = None,
+    ) -> Dict[Tuple[int, int], Dict[str, Any]]:
+        """Calcula el saldo consolidado de todas las cuentas activas por (anio, mes).
+
+        Regla de arrastre: solo se generan entradas para meses en los que al menos una
+        cuenta activa tiene un RegistroSaldoMensual. Si en ese mes alguna otra cuenta
+        activa no tiene apunte pero sí tenía saldo previo, se arrastra su último saldo
+        conocido para evitar caídas artificiales en el total.
+        """
+        filtro_cuenta = Q(activo=True)
+        if usuario_id:
+            filtro_cuenta &= Q(usuario_id=usuario_id)
+
+        cuentas_ids = list(CuentaAhorro.objects.filter(filtro_cuenta).values_list("id", flat=True))
+        if not cuentas_ids:
+            return {}
+
+        registros_por_mes: Dict[Tuple[int, int], Dict[int, Decimal]] = defaultdict(dict)
+        for reg in (
+            RegistroSaldoMensual.objects.filter(cuenta_id__in=cuentas_ids)
+            .order_by("anio", "mes")
+            .values("cuenta_id", "anio", "mes", "saldo")
+        ):
+            registros_por_mes[(reg["anio"], reg["mes"])][reg["cuenta_id"]] = reg["saldo"]
+
+        if not registros_por_mes:
+            return {}
+
+        saldos_consolidados: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        ultimo_saldo_por_cuenta: Dict[int, Decimal] = {}
+
+        for clave_mes in sorted(registros_por_mes.keys()):
+            regs_mes = registros_por_mes[clave_mes]
+            num_registradas = len(regs_mes)
+            num_arrastradas = 0
+
+            for cid in cuentas_ids:
+                if cid in regs_mes and regs_mes[cid] is not None:
+                    ultimo_saldo_por_cuenta[cid] = regs_mes[cid]
+                elif cid in ultimo_saldo_por_cuenta:
+                    num_arrastradas += 1
+
+            total_mes = sum(ultimo_saldo_por_cuenta.values(), Decimal("0.00"))
+            saldos_consolidados[clave_mes] = {
+                "total": total_mes,
+                "cuentas_registradas": num_registradas,
+                "cuentas_arrastradas": num_arrastradas,
+                "tiene_arrastre": num_arrastradas > 0,
+            }
+
+        return saldos_consolidados
+
+    @staticmethod
+    def _resumen_ahorro_periodo(
+        fecha_inicio: date,
+        fecha_fin: date,
+        saldos_por_mes: Dict[Tuple[int, int], Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Obtiene el saldo de cierre y la variación real de cuentas de ahorro para [fecha_inicio, fecha_fin)."""
+        en_periodo = sorted(
+            clave for clave in saldos_por_mes
+            if fecha_inicio <= date(clave[0], clave[1], 1) < fecha_fin
+        )
+        anteriores = sorted(
+            clave for clave in saldos_por_mes
+            if date(clave[0], clave[1], 1) < fecha_inicio
+        )
+
+        ultimo_en_periodo = en_periodo[-1] if en_periodo else None
+        primero_en_periodo = en_periodo[0] if en_periodo else None
+        ultimo_anterior = anteriores[-1] if anteriores else None
+        tiene_datos_periodo = ultimo_en_periodo is not None
+
+        if ultimo_en_periodo is not None:
+            saldo_cierre = saldos_por_mes[ultimo_en_periodo]["total"]
+            tiene_arrastre = saldos_por_mes[ultimo_en_periodo]["tiene_arrastre"]
+        elif ultimo_anterior is not None:
+            saldo_cierre = saldos_por_mes[ultimo_anterior]["total"]
+            tiene_arrastre = False
+        else:
+            saldo_cierre = Decimal("0.00")
+            tiene_arrastre = False
+
+        if ultimo_anterior is not None:
+            saldo_inicio: Optional[Decimal] = saldos_por_mes[ultimo_anterior]["total"]
+        elif primero_en_periodo is not None:
+            saldo_inicio = saldos_por_mes[primero_en_periodo]["total"]
+        else:
+            saldo_inicio = None
+
+        variacion = Decimal("0.00")
+        variacion_pct = Decimal("0.00")
+        if tiene_datos_periodo and saldo_inicio is not None:
+            variacion = (saldo_cierre - saldo_inicio).quantize(Decimal("0.01"))
+            if saldo_inicio > Decimal("0.00"):
+                variacion_pct = ((variacion / saldo_inicio) * Decimal("100.00")).quantize(Decimal("0.01"))
+
+        return {
+            "saldo_cierre": saldo_cierre,
+            "saldo_inicio": saldo_inicio,
+            "variacion": variacion,
+            "variacion_pct": variacion_pct,
+            "tiene_datos_periodo": tiene_datos_periodo,
+            "tiene_arrastre": tiene_arrastre,
+        }
+
+    @staticmethod
+    def _construir_distribucion_gastos_real(gastos_qs: QuerySet[Gasto]) -> List[Dict[str, Any]]:
+        """Construye la distribución real de gastos por categoría sin duplicar compras de tarjeta.
+
+        Incluye todas las categorías reales (DOMICILIADO, EFECTIVO y desgloses TARJETA) más el
+        resto no desglosado de la liquidación de tarjeta: max(0, liquidación - desglose).
+        """
+        total_liquidacion = gastos_qs.filter(
+            medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA
+        ).aggregate(total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField()))["total"]
+
+        total_desglose = gastos_qs.filter(
+            medio_pago=Gasto.MedioPago.TARJETA
+        ).aggregate(total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField()))["total"]
+
+        categorias_qs = (
+            gastos_qs.exclude(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
+            .values("elemento__categoria_id", "elemento__categoria__nombre", "elemento__categoria__color")
+            .annotate(total=Sum("monto"))
+        )
+
+        items: List[Dict[str, Any]] = []
+        for item in categorias_qs:
+            if item["total"] and item["total"] > Decimal("0.00"):
+                items.append({
+                    "nombre": item["elemento__categoria__nombre"] or "Varios",
+                    "color": item["elemento__categoria__color"] or "#3BB8DB",
+                    "total": item["total"],
+                })
+
+        resto_tarjeta = max(Decimal("0.00"), total_liquidacion - total_desglose)
+        if resto_tarjeta > Decimal("0.00"):
+            cat_tarjeta_color = (
+                gastos_qs.filter(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
+                .exclude(elemento__categoria__color__isnull=True)
+                .values_list("elemento__categoria__color", flat=True)
+                .first()
+                or "#53EAFD"
+            )
+            nombre_resto = (
+                "Tarjetas (sin desglosar)"
+                if total_desglose > Decimal("0.00")
+                else "Tarjetas de Crédito"
+            )
+            items.append({
+                "nombre": nombre_resto,
+                "color": cat_tarjeta_color,
+                "total": resto_tarjeta,
+            })
+
+        items.sort(key=lambda x: x["total"], reverse=True)
+        return items
+
+    @staticmethod
+    def _calcular_periodo_anterior(fecha_inicio: date, fecha_fin: date) -> Tuple[date, date]:
+        """Calcula el periodo anterior exacto (año completo o mes calendario)."""
+        if (
+            fecha_inicio.month == 1
+            and fecha_inicio.day == 1
+            and fecha_fin == date(fecha_inicio.year + 1, 1, 1)
+        ):
+            return date(fecha_inicio.year - 1, 1, 1), fecha_inicio
+
+        siguiente_mes = (
+            date(fecha_inicio.year + 1, 1, 1)
+            if fecha_inicio.month == 12
+            else date(fecha_inicio.year, fecha_inicio.month + 1, 1)
+        )
+        if fecha_inicio.day == 1 and fecha_fin == siguiente_mes:
+            if fecha_inicio.month == 1:
+                return date(fecha_inicio.year - 1, 12, 1), fecha_inicio
+            return date(fecha_inicio.year, fecha_inicio.month - 1, 1), fecha_inicio
+
+        return fecha_inicio - (fecha_fin - fecha_inicio), fecha_inicio
+
+    @classmethod
     def calcular_kpis(
         cls,
         fecha_inicio: date,
@@ -122,9 +315,44 @@ class FinanzasService:
             total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
         )["total"]
 
-        ahorro_neto = total_ingresos - total_gastos
-        ratio_ahorro = (
-            ((ahorro_neto / total_ingresos) * Decimal("100.00")).quantize(Decimal("0.01"))
+        balance_operativo = total_ingresos - total_gastos
+        ratio_balance = (
+            ((balance_operativo / total_ingresos) * Decimal("100.00")).quantize(Decimal("0.01"))
+            if total_ingresos > Decimal("0.00")
+            else Decimal("0.00")
+        )
+
+        # Transferencias internas a/desde cuentas de ahorro en el periodo
+        filtro_transf = Q(fecha__gte=fecha_inicio, fecha__lt=fecha_fin)
+        if usuario_id:
+            filtro_transf &= Q(usuario_id=usuario_id)
+
+        transf_agrup = (
+            TransferenciaAhorro.objects.filter(filtro_transf)
+            .values("tipo")
+            .annotate(total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField()))
+        )
+        transf_por_tipo = {row["tipo"]: row["total"] for row in transf_agrup}
+        total_aportaciones = transf_por_tipo.get(TransferenciaAhorro.Tipo.APORTACION, Decimal("0.00"))
+        total_retiradas = transf_por_tipo.get(TransferenciaAhorro.Tipo.RETIRADA, Decimal("0.00"))
+        transferencias_netas = (total_aportaciones - total_retiradas).quantize(Decimal("0.01"))
+        variacion_cuenta_corriente = (balance_operativo - transferencias_netas).quantize(Decimal("0.01"))
+
+        # Ahorro real consolidado desde Cuentas de Ahorro (RegistroSaldoMensual)
+        saldos_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
+        resumen_ahorro = cls._resumen_ahorro_periodo(fecha_inicio, fecha_fin, saldos_por_mes)
+        ahorro_total_cuentas = resumen_ahorro["saldo_cierre"]
+        variacion_ahorro_cuentas = resumen_ahorro["variacion"]
+        variacion_ahorro_pct = resumen_ahorro["variacion_pct"]
+        ahorro_tiene_datos_periodo = resumen_ahorro["tiene_datos_periodo"]
+        ahorro_tiene_arrastre = resumen_ahorro["tiene_arrastre"]
+        rendimiento_ahorro = (
+            (variacion_ahorro_cuentas - transferencias_netas).quantize(Decimal("0.01"))
+            if ahorro_tiene_datos_periodo
+            else Decimal("0.00")
+        )
+        ratio_ahorro_real = (
+            ((variacion_ahorro_cuentas / total_ingresos) * Decimal("100.00")).quantize(Decimal("0.01"))
             if total_ingresos > Decimal("0.00")
             else Decimal("0.00")
         )
@@ -140,10 +368,8 @@ class FinanzasService:
 
         resto_tarjeta_sin_desglosar = max(Decimal("0.00"), total_tarjetas - total_desglose_tarjeta)
 
-        # Comparativa con el periodo anterior de igual duración
-        dias_periodo = (fecha_fin - fecha_inicio).days
-        prev_inicio = fecha_inicio - (fecha_fin - fecha_inicio)
-        prev_fin = fecha_inicio
+        # Comparativa con el periodo anterior exacto
+        prev_inicio, prev_fin = cls._calcular_periodo_anterior(fecha_inicio, fecha_fin)
 
         filtro_prev_ing = Q(fecha__gte=prev_inicio, fecha__lt=prev_fin)
         filtro_prev_gas = Q(fecha__gte=prev_inicio, fecha__lt=prev_fin) & ~Q(medio_pago=Gasto.MedioPago.TARJETA)
@@ -162,7 +388,7 @@ class FinanzasService:
         prev_tarjetas = Gasto.objects.filter(filtro_prev_tarjeta).aggregate(
             total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
         )["total"]
-        prev_ahorro = prev_ingresos - prev_gastos
+        prev_balance = prev_ingresos - prev_gastos
 
         def calc_variacion(actual: Decimal, previo: Decimal) -> Tuple[Decimal, str]:
             if previo > Decimal("0.00"):
@@ -174,14 +400,29 @@ class FinanzasService:
 
         var_ingresos, dir_ingresos = calc_variacion(total_ingresos, prev_ingresos)
         var_gastos, dir_gastos = calc_variacion(total_gastos, prev_gastos)
-        var_ahorro, dir_ahorro = calc_variacion(ahorro_neto, prev_ahorro)
+        var_ahorro, dir_ahorro = calc_variacion(balance_operativo, prev_balance)
         var_tarjeta, dir_tarjeta = calc_variacion(total_tarjetas, prev_tarjetas)
 
         return {
             "total_ingresos": total_ingresos,
             "total_gastos": total_gastos,
-            "ahorro_neto": ahorro_neto,
-            "ratio_ahorro": ratio_ahorro,
+            "ahorro_neto": balance_operativo,
+            "ratio_ahorro": ratio_balance,
+            "balance_operativo": balance_operativo,
+            "ratio_balance": ratio_balance,
+            "ahorro_total_cuentas": ahorro_total_cuentas,
+            "variacion_ahorro_cuentas": variacion_ahorro_cuentas,
+            "variacion_ahorro_pct": variacion_ahorro_pct,
+            "ahorro_tiene_datos_periodo": ahorro_tiene_datos_periodo,
+            "ahorro_tiene_arrastre": ahorro_tiene_arrastre,
+            "ratio_ahorro_real": ratio_ahorro_real,
+            "rendimiento_ahorro": rendimiento_ahorro,
+            "variacion_cuenta_corriente": variacion_cuenta_corriente,
+            "transferencias": {
+                "aportaciones": total_aportaciones,
+                "retiradas": total_retiradas,
+                "neto": transferencias_netas,
+            },
             "control_tarjeta": {
                 "total_liquidacion": total_tarjetas,
                 "total_desglosado": total_desglose_tarjeta,
@@ -201,9 +442,10 @@ class FinanzasService:
     def get_datos_graficos_anuales(
         cls,
         anio: int,
-        usuario_id: Optional[int] = None
+        usuario_id: Optional[int] = None,
+        mes: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Genera las series de datos para los gráficos anuales: Ingresos vs Gastos, Evolución Ahorro y Distribución por Categoría."""
+        """Genera las series de datos para los gráficos anuales: Ingresos vs Gastos y Distribución por Categoría."""
         inicio_anio = date(anio, 1, 1)
         fin_anio = date(anio + 1, 1, 1)
 
@@ -251,24 +493,20 @@ class FinanzasService:
             ahorro_mensual_series.append(float(neto))
             ahorro_acumulado_series.append(float(acumulado))
 
-        # Distribución de gastos agrupados por Categoría padre (solo computables para que sume 100% real)
-        distribucion_qs = (
-            Gasto.objects.filter(gastos_computables_filtro)
-            .values("elemento__categoria__nombre", "elemento__categoria__color")
-            .annotate(total=Sum("monto"))
-            .order_by("-total")
-        )
+        # Distribución real de gastos por categoría (respeta mes si se filtró, sin duplicar tarjetas)
+        if mes:
+            inicio_dist, fin_dist, _, _ = cls.get_periodo_fechas(anio, mes)
+            filtro_dist = Q(fecha__gte=inicio_dist, fecha__lt=fin_dist)
+            if usuario_id:
+                filtro_dist &= Q(usuario_id=usuario_id)
+        else:
+            filtro_dist = filtro_gastos
 
-        dist_labels: List[str] = []
-        dist_data: List[float] = []
-        dist_colors: List[str] = []
+        distribucion_items = cls._construir_distribucion_gastos_real(Gasto.objects.filter(filtro_dist))
 
-        for item in distribucion_qs:
-            nombre_cat = item["elemento__categoria__nombre"] or "Varios"
-            color_cat = item["elemento__categoria__color"] or "#3BB8DB"
-            dist_labels.append(nombre_cat)
-            dist_data.append(float(item["total"]))
-            dist_colors.append(color_cat)
+        dist_labels: List[str] = [item["nombre"] for item in distribucion_items]
+        dist_data: List[float] = [float(item["total"]) for item in distribucion_items]
+        dist_colors: List[str] = [item["color"] for item in distribucion_items]
 
         return {
             "meses": cls.MESES_ABREV,
@@ -288,15 +526,20 @@ class FinanzasService:
         cls,
         usuario_id: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Agrega por año los ingresos, gastos (con desglose por categoría) y el ahorro,
-        para comparar diferencias y tendencias entre ejercicios de un vistazo."""
+        """Agrega por año ingresos, gastos, balance operativo, transferencias y ahorro real de cuentas de ahorro."""
         filtro_ing = Q()
         filtro_gas = Q()
+        filtro_transf = Q()
         if usuario_id:
             filtro_ing = Q(usuario_id=usuario_id)
             filtro_gas = Q(usuario_id=usuario_id)
+            filtro_transf = Q(usuario_id=usuario_id)
 
         anios = cls.get_anios_disponibles(usuario_id)
+        hoy = timezone.localdate()
+
+        # Saldos consolidados reales de cuentas de ahorro (con arrastre)
+        saldos_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
 
         # Ingresos totales por año
         ingresos_qs = (
@@ -307,8 +550,23 @@ class FinanzasService:
         )
         ingresos_por_anio = {int(f["anio"]): f["total"] for f in ingresos_qs}
 
-        # Gastos por año y categoría (desglose completo por categoría, incluyendo pagos con tarjeta,
-        # para mostrar también categorías íntegros en tarjeta como Supermercado o Restaurantes y Viajes)
+        # Transferencias de ahorro por año y tipo
+        transf_qs = (
+            TransferenciaAhorro.objects.filter(filtro_transf)
+            .annotate(anio=ExtractYear("fecha"))
+            .values("anio", "tipo")
+            .annotate(total=Sum("monto"))
+        )
+        aportaciones_por_anio: Dict[int, Decimal] = defaultdict(Decimal)
+        retiradas_por_anio: Dict[int, Decimal] = defaultdict(Decimal)
+        for f in transf_qs:
+            anio_t = int(f["anio"])
+            if f["tipo"] == TransferenciaAhorro.Tipo.APORTACION:
+                aportaciones_por_anio[anio_t] += f["total"]
+            else:
+                retiradas_por_anio[anio_t] += f["total"]
+
+        # Gastos por año y categoría para la tabla (desglose completo, incluyendo pagos con tarjeta)
         gastos_qs = (
             Gasto.objects.filter(
                 filtro_gas,
@@ -342,29 +600,122 @@ class FinanzasService:
             }
             gastos_por_cat[cid][anio] = f["total"]
 
-        # Categorías ordenadas por su total histórico (mayor a menor)
+        # Categorías ordenadas por su total histórico (mayor a menor) para la tabla
         total_historico = {
             cid: sum(gastos_por_cat[cid].values(), Decimal("0.00"))
             for cid in gastos_por_cat
         }
         categorias_orden = sorted(total_historico, key=lambda cid: total_historico[cid], reverse=True)
 
+        # Categorías sin doble conteo de tarjeta para la gráfica apilada (chartCategoriasAnual)
+        gastos_no_liq_qs = (
+            Gasto.objects.filter(filtro_gas)
+            .exclude(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
+            .annotate(anio=ExtractYear("fecha"))
+            .values("anio", "elemento__categoria_id", "elemento__categoria__nombre", "elemento__categoria__color")
+            .annotate(total=Sum("monto"))
+        )
+        gastos_graf_por_cat: Dict[Any, Dict[int, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+        categorias_graf_info: Dict[Any, Dict[str, str]] = {}
+        for f in gastos_no_liq_qs:
+            cid = f["elemento__categoria_id"] or "__VARIOS__"
+            anio_g = int(f["anio"])
+            categorias_graf_info[cid] = {
+                "nombre": f["elemento__categoria__nombre"] or "Varios",
+                "color": f["elemento__categoria__color"] or "#3BB8DB",
+            }
+            gastos_graf_por_cat[cid][anio_g] += f["total"]
+
+        # Resto no desglosado de tarjeta por año
+        liq_por_anio_qs = (
+            Gasto.objects.filter(filtro_gas, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
+            .annotate(anio=ExtractYear("fecha"))
+            .values("anio")
+            .annotate(total=Sum("monto"))
+        )
+        liq_por_anio = {int(f["anio"]): f["total"] for f in liq_por_anio_qs}
+
+        desg_por_anio_qs = (
+            Gasto.objects.filter(filtro_gas, medio_pago=Gasto.MedioPago.TARJETA)
+            .annotate(anio=ExtractYear("fecha"))
+            .values("anio")
+            .annotate(total=Sum("monto"))
+        )
+        desg_por_anio = {int(f["anio"]): f["total"] for f in desg_por_anio_qs}
+
+        color_tarjeta = (
+            Gasto.objects.filter(filtro_gas, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
+            .exclude(elemento__categoria__color__isnull=True)
+            .values_list("elemento__categoria__color", flat=True)
+            .first()
+            or "#53EAFD"
+        )
+        hay_desglose_tarjeta = any(v > Decimal("0.00") for v in desg_por_anio.values())
+        for anio in anios:
+            resto = max(Decimal("0.00"), liq_por_anio.get(anio, Decimal("0.00")) - desg_por_anio.get(anio, Decimal("0.00")))
+            if resto > Decimal("0.00"):
+                categorias_graf_info["__TARJETA_RESTO__"] = {
+                    "nombre": "Tarjetas (sin desglosar)" if hay_desglose_tarjeta else "Tarjetas de Crédito",
+                    "color": color_tarjeta,
+                }
+                gastos_graf_por_cat["__TARJETA_RESTO__"][anio] = resto
+
+        total_hist_graf = {
+            cid: sum(gastos_graf_por_cat[cid].values(), Decimal("0.00"))
+            for cid in gastos_graf_por_cat
+        }
+        categorias_graf_orden = sorted(
+            [cid for cid, tot in total_hist_graf.items() if tot > Decimal("0.00")],
+            key=lambda cid: total_hist_graf[cid],
+            reverse=True,
+        )
+
         filas = []
         for anio in anios:
             total_ing = ingresos_por_anio.get(anio, Decimal("0.00"))
             total_gas = gastos_por_anio.get(anio, Decimal("0.00"))
-            ahorro = total_ing - total_gas
-            ratio = (
-                ((ahorro / total_ing) * Decimal("100.00")).quantize(Decimal("0.01"))
+            balance = total_ing - total_gas
+            ratio_balance = (
+                ((balance / total_ing) * Decimal("100.00")).quantize(Decimal("0.01"))
                 if total_ing > Decimal("0.00")
                 else Decimal("0.00")
             )
+
+            aport = aportaciones_por_anio.get(anio, Decimal("0.00"))
+            retir = retiradas_por_anio.get(anio, Decimal("0.00"))
+            transf_netas = (aport - retir).quantize(Decimal("0.01"))
+
+            res_aho = cls._resumen_ahorro_periodo(date(anio, 1, 1), date(anio + 1, 1, 1), saldos_por_mes)
+            ahorro_cierre = res_aho["saldo_cierre"] if res_aho["tiene_datos_periodo"] else Decimal("0.00")
+            ahorro_variacion = res_aho["variacion"]
+            rendimiento = (
+                (ahorro_variacion - transf_netas).quantize(Decimal("0.01"))
+                if res_aho["tiene_datos_periodo"]
+                else Decimal("0.00")
+            )
+            ratio_ahorro = (
+                ((ahorro_variacion / total_ing) * Decimal("100.00")).quantize(Decimal("0.01"))
+                if total_ing > Decimal("0.00")
+                else Decimal("0.00")
+            )
+            es_parcial = bool(anio > hoy.year or (anio == hoy.year and hoy.month < 12))
+
             filas.append({
                 "anio": anio,
                 "ingresos": total_ing,
                 "gastos": total_gas,
-                "ahorro": ahorro,
-                "ratio_ahorro": ratio,
+                "balance": balance,
+                "ratio_balance": ratio_balance,
+                "aportaciones": aport,
+                "retiradas": retir,
+                "transferencias_netas": transf_netas,
+                "ahorro": ahorro_cierre,
+                "ahorro_tiene_datos": res_aho["tiene_datos_periodo"],
+                "ahorro_tiene_arrastre": res_aho["tiene_arrastre"],
+                "ahorro_variacion": ahorro_variacion,
+                "rendimiento_ahorro": rendimiento,
+                "ratio_ahorro": ratio_ahorro,
+                "es_parcial": es_parcial,
                 "categorias": {
                     cid: gastos_por_cat[cid].get(anio, Decimal("0.00"))
                     for cid in categorias_orden
@@ -375,6 +726,7 @@ class FinanzasService:
             "anios": anios,
             "filas": filas,
             "filas_por_anio": {f["anio"]: f for f in filas},
+            "tiene_anios_parciales": any(f["es_parcial"] for f in filas),
             "categorias": [
                 {
                     "id": cid,
@@ -385,15 +737,19 @@ class FinanzasService:
             ],
             "graficos": {
                 "anios": anios,
+                "es_parcial": [f["es_parcial"] for f in filas],
                 "ingresos": [float(f["ingresos"]) for f in filas],
                 "gastos": [float(f["gastos"]) for f in filas],
+                "balance": [float(f["balance"]) for f in filas],
                 "ahorro": [float(f["ahorro"]) for f in filas],
+                "ahorro_variacion": [float(f["ahorro_variacion"]) for f in filas],
+                "transferencias_netas": [float(f["transferencias_netas"]) for f in filas],
                 "categorias": {
-                    "labels": [categorias_info[cid]["nombre"] for cid in categorias_orden],
-                    "colors": [categorias_info[cid]["color"] for cid in categorias_orden],
+                    "labels": [categorias_graf_info[cid]["nombre"] for cid in categorias_graf_orden],
+                    "colors": [categorias_graf_info[cid]["color"] for cid in categorias_graf_orden],
                     "por_anio": {
-                        str(anio): [float(f["categorias"][cid]) for cid in categorias_orden]
-                        for anio, f in zip(anios, filas)
+                        str(anio): [float(gastos_graf_por_cat[cid].get(anio, Decimal("0.00"))) for cid in categorias_graf_orden]
+                        for anio in anios
                     },
                 },
             },
@@ -534,20 +890,47 @@ class FinanzasService:
         total_anual_desg_tarjeta = sum(totales_desg_tarjeta_mes, Decimal("0.00"))
         total_anual_resto_tarjeta = max(Decimal("0.00"), total_anual_liq_tarjeta - total_anual_desg_tarjeta)
 
+        # 2.3 Transferencias a/desde cuentas de ahorro en el año
+        qs_transf = TransferenciaAhorro.objects.filter(fecha__gte=inicio_anio, fecha__lt=fin_anio)
+        if usuario_id:
+            qs_transf = qs_transf.filter(usuario_id=usuario_id)
+
+        totales_aportaciones_mes = [Decimal("0.00")] * 12
+        totales_retiradas_mes = [Decimal("0.00")] * 12
+        for f in qs_transf.annotate(mes=TruncMonth("fecha")).values("mes", "tipo").annotate(total=Sum("monto")):
+            idx = f["mes"].month - 1
+            if f["tipo"] == TransferenciaAhorro.Tipo.APORTACION:
+                totales_aportaciones_mes[idx] += f["total"]
+            else:
+                totales_retiradas_mes[idx] += f["total"]
+
+        totales_transferencias_mes = [
+            (ap - ret).quantize(Decimal("0.01"))
+            for ap, ret in zip(totales_aportaciones_mes, totales_retiradas_mes)
+        ]
+        total_anual_aportaciones = sum(totales_aportaciones_mes, Decimal("0.00"))
+        total_anual_retiradas = sum(totales_retiradas_mes, Decimal("0.00"))
+        total_anual_transferencias = (total_anual_aportaciones - total_anual_retiradas).quantize(Decimal("0.01"))
+
         # 3. Totales globales mes a mes
         resumen_global_meses = []
         for m in range(1, 13):
             ing_m = totales_ingresos_mes[m - 1]
             gas_m = totales_gastos_mes[m - 1]
+            bal_m = ing_m - gas_m
+            transf_m = totales_transferencias_mes[m - 1]
             resumen_global_meses.append({
                 "mes": m,
                 "nombre": cls.MESES_ABREV[m - 1],
                 "ingresos": ing_m,
                 "gastos": gas_m,
-                "balance": ing_m - gas_m,
+                "balance": bal_m,
+                "transferencias_netas": transf_m,
+                "flujo_caja": (bal_m - transf_m).quantize(Decimal("0.01")),
             })
 
         balance_anual = total_anual_ingresos - total_anual_gastos
+        flujo_caja_anual = (balance_anual - total_anual_transferencias).quantize(Decimal("0.01"))
         ratio_ahorro_anual = (
             ((balance_anual / total_anual_ingresos) * Decimal("100.00")).quantize(Decimal("0.01"))
             if total_anual_ingresos > Decimal("0.00")
@@ -572,6 +955,7 @@ class FinanzasService:
             "total_anual_ingresos": total_anual_ingresos,
             "total_anual_gastos": total_anual_gastos,
             "balance_anual": balance_anual,
+            "flujo_caja_anual": flujo_caja_anual,
             "ratio_ahorro_anual": ratio_ahorro_anual,
             "totales_liq_tarjeta_mes": totales_liq_tarjeta_mes,
             "totales_desg_tarjeta_mes": totales_desg_tarjeta_mes,
@@ -579,6 +963,10 @@ class FinanzasService:
             "total_anual_liq_tarjeta": total_anual_liq_tarjeta,
             "total_anual_desg_tarjeta": total_anual_desg_tarjeta,
             "total_anual_resto_tarjeta": total_anual_resto_tarjeta,
+            "totales_transferencias_mes": totales_transferencias_mes,
+            "total_anual_aportaciones": total_anual_aportaciones,
+            "total_anual_retiradas": total_anual_retiradas,
+            "total_anual_transferencias": total_anual_transferencias,
         }
 
     @classmethod
@@ -693,20 +1081,31 @@ class FinanzasService:
                 "datos": datos_grafico_cuenta,
             })
 
-        # Cálculo de variaciones mes a mes en los totales
+        # Saldos consolidados con arrastre (misma regla que Dashboard)
+        saldos_consolidados_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
+
+        # Cálculo de variaciones mes a mes en los totales (con arrastre cuando falta una cuenta en un mes)
         totales_meses_data = []
         evolucion_total_chart: List[Optional[float]] = []
-        prev_total_m = None
-        ultimo_total_registrado = None
-        penultimo_total_registrado = None
+        prev_total_m: Optional[Decimal] = None
+        # Referencia del cierre del año anterior para la variación de enero
+        anteriores_anio = sorted(k for k in saldos_consolidados_por_mes if k[0] < anio)
+        if anteriores_anio:
+            prev_total_m = saldos_consolidados_por_mes[anteriores_anio[-1]]["total"]
 
-        for m_idx, tot_val in enumerate(totales_meses):
+        ultimo_total_registrado: Optional[Decimal] = None
+        penultimo_total_registrado: Optional[Decimal] = prev_total_m
+
+        for m_idx in range(12):
             mes_num = m_idx + 1
+            info_mes = saldos_consolidados_por_mes.get((anio, mes_num))
+            tot_val = info_mes["total"] if info_mes is not None else None
+            tiene_arrastre_m = info_mes["tiene_arrastre"] if info_mes is not None else False
             var_m = Decimal("0.00")
             if tot_val is not None:
                 if prev_total_m is not None:
                     var_m = (tot_val - prev_total_m).quantize(Decimal("0.01"))
-                penultimo_total_registrado = ultimo_total_registrado
+                penultimo_total_registrado = prev_total_m
                 ultimo_total_registrado = tot_val
                 prev_total_m = tot_val
                 evolucion_total_chart.append(float(tot_val))
@@ -717,6 +1116,7 @@ class FinanzasService:
                 "mes": mes_num,
                 "total": tot_val,
                 "variacion_mes": var_m,
+                "tiene_arrastre": tiene_arrastre_m,
             })
 
         # Variación del último mes registrado
@@ -727,14 +1127,36 @@ class FinanzasService:
             if penultimo_total_registrado > Decimal("0.00"):
                 var_ultimo_mes_pct = (((ultimo_total_registrado - penultimo_total_registrado) / penultimo_total_registrado) * Decimal("100.00")).quantize(Decimal("0.01"))
 
-        # Crecimiento acumulado en el año
-        primer_total_anio = next((t for t in totales_meses if t is not None), None)
-        crecimiento_anio_imp = Decimal("0.00")
-        crecimiento_anio_pct = Decimal("0.00")
-        if ultimo_total_registrado is not None and primer_total_anio is not None:
-            crecimiento_anio_imp = (ultimo_total_registrado - primer_total_anio).quantize(Decimal("0.01"))
-            if primer_total_anio > Decimal("0.00"):
-                crecimiento_anio_pct = (((ultimo_total_registrado - primer_total_anio) / primer_total_anio) * Decimal("100.00")).quantize(Decimal("0.01"))
+        # Crecimiento acumulado en el año (compara contra cierre del año anterior si existe, o primer mes del año)
+        res_periodo_anio = cls._resumen_ahorro_periodo(
+            date(anio, 1, 1), date(anio + 1, 1, 1), saldos_consolidados_por_mes
+        )
+        crecimiento_anio_imp = res_periodo_anio["variacion"]
+        crecimiento_anio_pct = res_periodo_anio["variacion_pct"]
+
+        # Transferencias registradas en el año
+        filtro_transf_anio = Q(fecha__gte=date(anio, 1, 1), fecha__lt=date(anio + 1, 1, 1))
+        if usuario_id:
+            filtro_transf_anio &= Q(usuario_id=usuario_id)
+        transferencias_anio = list(
+            TransferenciaAhorro.objects.filter(filtro_transf_anio)
+            .select_related("cuenta", "usuario")
+            .order_by("-fecha", "-creado_en")
+        )
+        aportaciones_anio = sum(
+            (t.monto for t in transferencias_anio if t.tipo == TransferenciaAhorro.Tipo.APORTACION),
+            Decimal("0.00"),
+        )
+        retiradas_anio = sum(
+            (t.monto for t in transferencias_anio if t.tipo == TransferenciaAhorro.Tipo.RETIRADA),
+            Decimal("0.00"),
+        )
+        transferencias_netas_anio = (aportaciones_anio - retiradas_anio).quantize(Decimal("0.01"))
+        rendimiento_anio = (
+            (crecimiento_anio_imp - transferencias_netas_anio).quantize(Decimal("0.01"))
+            if res_periodo_anio["tiene_datos_periodo"]
+            else Decimal("0.00")
+        )
 
         porcentaje_meta = (
             ((total_ahorro_actual / total_meta_ahorro) * Decimal("100.00")).quantize(Decimal("0.01"))
@@ -742,27 +1164,21 @@ class FinanzasService:
             else None
         )
 
-        # Datos para comparativa con año anterior (1 query agrupada)
-        totales_anio_anterior: List[Optional[float]] = []
-        if cuentas:
-            agrupados_prev = (
-                RegistroSaldoMensual.objects.filter(cuenta__in=cuentas, anio=anio - 1)
-                .values("mes")
-                .annotate(total=Sum("saldo"))
-            )
-            total_prev_por_mes = {fila["mes"]: fila["total"] for fila in agrupados_prev}
-            totales_anio_anterior = [
-                float(total_prev_por_mes[m]) if m in total_prev_por_mes else None
-                for m in range(1, 13)
-            ]
-        else:
-            totales_anio_anterior = [None] * 12
+        # Datos para comparativa con año anterior
+        totales_anio_anterior: List[Optional[float]] = [
+            float(saldos_consolidados_por_mes[(anio - 1, m)]["total"])
+            if (anio - 1, m) in saldos_consolidados_por_mes
+            else None
+            for m in range(1, 13)
+        ]
 
         # Matriz transpuesta para la vista: cada mes como fila y una columna por cuenta
         totales_por_mes = {t["mes"]: t for t in totales_meses_data}
         matriz_por_mes = []
         for m in range(1, 13):
-            total_mes = totales_por_mes.get(m, {"total": None, "variacion_mes": Decimal("0.00")})
+            total_mes = totales_por_mes.get(
+                m, {"total": None, "variacion_mes": Decimal("0.00"), "tiene_arrastre": False}
+            )
             matriz_por_mes.append({
                 "mes": m,
                 "abrev": cls.MESES_ABREV[m - 1],
@@ -773,6 +1189,7 @@ class FinanzasService:
                 ],
                 "total": total_mes.get("total"),
                 "variacion_mes": total_mes.get("variacion_mes", Decimal("0.00")),
+                "tiene_arrastre": total_mes.get("tiene_arrastre", False),
             })
 
         return {
@@ -783,6 +1200,13 @@ class FinanzasService:
             "filas_cuentas": filas_cuentas,
             "matriz_por_mes": matriz_por_mes,
             "totales_meses": totales_meses_data,
+            "transferencias": transferencias_anio,
+            "transferencias_resumen": {
+                "aportaciones": aportaciones_anio,
+                "retiradas": retiradas_anio,
+                "neto": transferencias_netas_anio,
+                "rendimiento": rendimiento_anio,
+            },
             "kpis": {
                 "total_ahorro_actual": total_ahorro_actual,
                 "total_meta_ahorro": total_meta_ahorro,
@@ -791,6 +1215,10 @@ class FinanzasService:
                 "crecimiento_anio_porcentaje": crecimiento_anio_pct,
                 "aportacion_ultimo_mes_importe": var_ultimo_mes_imp,
                 "aportacion_ultimo_mes_porcentaje": var_ultimo_mes_pct,
+                "aportaciones_anio": aportaciones_anio,
+                "retiradas_anio": retiradas_anio,
+                "transferencias_netas_anio": transferencias_netas_anio,
+                "rendimiento_anio": rendimiento_anio,
                 "num_cuentas": cuentas_qs.count(),
             },
             "graficos": {

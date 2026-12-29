@@ -8,7 +8,15 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from finanzas.models import Categoria, CuentaAhorro, Elemento, Gasto, Ingreso, RegistroSaldoMensual
+from finanzas.models import (
+    Categoria,
+    CuentaAhorro,
+    Elemento,
+    Gasto,
+    Ingreso,
+    RegistroSaldoMensual,
+    TransferenciaAhorro,
+)
 from finanzas.services import FinanzasService
 from seguros.models import Seguro
 
@@ -75,9 +83,11 @@ class FinanzasIntegrationTests(TestCase):
         self.assertEqual(set(filas.keys()), {2025, 2026})
         self.assertEqual(filas[2025]["ingresos"], Decimal("3000.00"))
         self.assertEqual(filas[2025]["gastos"], Decimal("850.00"))
-        self.assertEqual(filas[2025]["ahorro"], Decimal("2150.00"))
+        self.assertEqual(filas[2025]["balance"], Decimal("2150.00"))
+        self.assertEqual(filas[2025]["ahorro"], Decimal("0.00"))
         self.assertEqual(filas[2026]["ingresos"], Decimal("3200.00"))
         self.assertEqual(filas[2026]["gastos"], Decimal("900.00"))
+        self.assertEqual(filas[2026]["balance"], Decimal("2300.00"))
 
         # Desglose por categoría alineado con la lista de categorías
         self.assertEqual(len(resumen["categorias"]), 1)
@@ -89,7 +99,8 @@ class FinanzasIntegrationTests(TestCase):
 
         # Series del gráfico
         self.assertEqual(resumen["graficos"]["ingresos"], [3000.0, 3200.0])
-        self.assertEqual(resumen["graficos"]["ahorro"], [2150.0, 2300.0])
+        self.assertEqual(resumen["graficos"]["balance"], [2150.0, 2300.0])
+        self.assertEqual(resumen["graficos"]["ahorro"], [0.0, 0.0])
 
     def test_comparativa_anual_incluye_categorias_pagadas_con_tarjeta_sin_duplicar_total(self) -> None:
         """Verifica que categorías pagadas con tarjeta (ej. Supermercado y Alimentación, Restaurantes y Viajes)
@@ -159,9 +170,15 @@ class FinanzasIntegrationTests(TestCase):
         self.assertEqual(fila_2026["categorias"][nombres_cats["Restaurantes y Viajes"]], Decimal("300.00"))
         self.assertEqual(fila_2026["categorias"][nombres_cats["Tarjetas de Crédito"]], Decimal("1000.00"))
 
-        # El gasto total real y el ahorro no duplican los desgloses de tarjeta
+        # El gasto total real y el balance operativo no duplican los desgloses de tarjeta
         self.assertEqual(fila_2026["gastos"], Decimal("1000.00"))
-        self.assertEqual(fila_2026["ahorro"], Decimal("2000.00"))
+        self.assertEqual(fila_2026["balance"], Decimal("2000.00"))
+
+        # La gráfica apilada de categorías tampoco duplica: 450 + 300 + 250 (sin desglosar) == 1000
+        cats_graf = resumen["graficos"]["categorias"]
+        suma_graf_2026 = sum(cats_graf["por_anio"]["2026"])
+        self.assertAlmostEqual(suma_graf_2026, 1000.0, places=2)
+        self.assertIn("Tarjetas (sin desglosar)", cats_graf["labels"])
 
     def test_htmx_tabla_transacciones_endpoint(self) -> None:
         """Verifica el endpoint HTMX para la tabla parcial con filtros y paginación."""
@@ -1043,6 +1060,190 @@ class ElementoMedioPagoWorkflowTests(TestCase):
         self.assertContains(response, "Medio de Pago Habitual")
         self.assertContains(response, "Tarjeta (desglose)")
         self.assertContains(response, "Domiciliado")
+
+
+class AhorroRealYTransferenciasTests(TestCase):
+    """Verifica el cálculo de ahorro real desde CuentaAhorro, arrastre de saldos y TransferenciaAhorro."""
+
+    def setUp(self) -> None:
+        self.user = Usuario.objects.create_user(
+            email="ahorro_real@familia.com",
+            first_name="Kike",
+            password="password123",
+        )
+        self.cat_ing = Categoria.objects.create(nombre="Nóminas", tipo=Categoria.Tipo.INGRESO)
+        self.elem_ing = Elemento.objects.create(categoria=self.cat_ing, nombre="Nómina")
+        self.cat_gas = Categoria.objects.create(nombre="Hogar", tipo=Categoria.Tipo.GASTO, color="#015F78")
+        self.elem_gas = Elemento.objects.create(categoria=self.cat_gas, nombre="Luz")
+
+        self.cuenta_a = CuentaAhorro.objects.create(
+            usuario=self.user,
+            nombre="Cuenta Naranja",
+            entidad="ING",
+            tipo=CuentaAhorro.Tipo.CUENTA_REMUNERADA,
+            color="#3BB8DB",
+        )
+        self.cuenta_b = CuentaAhorro.objects.create(
+            usuario=self.user,
+            nombre="Inversión",
+            entidad="Trade Republic",
+            tipo=CuentaAhorro.Tipo.INVERSION,
+            color="#8B5CF6",
+        )
+
+    def test_ahorro_real_en_dashboard_y_comparativa_anual(self) -> None:
+        """El ahorro del dashboard y la comparativa anual sale de CuentaAhorro, no de Ingresos - Gastos."""
+        from datetime import date
+
+        Ingreso.objects.create(usuario=self.user, elemento=self.elem_ing, monto=Decimal("5000.00"), fecha=date(2025, 6, 1))
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_gas, concepto="Gasto 2025", monto=Decimal("2000.00"), fecha=date(2025, 6, 10))
+        Ingreso.objects.create(usuario=self.user, elemento=self.elem_ing, monto=Decimal("6000.00"), fecha=date(2026, 6, 1))
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_gas, concepto="Gasto 2026", monto=Decimal("4000.00"), fecha=date(2026, 6, 10))
+
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2025, mes=12, saldo=Decimal("1000.00"))
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2026, mes=12, saldo=Decimal("2600.00"))
+
+        comp = FinanzasService.get_comparativa_anual()
+        f25 = comp["filas_por_anio"][2025]
+        f26 = comp["filas_por_anio"][2026]
+
+        # Balance operativo vs ahorro real en cuentas
+        self.assertEqual(f25["balance"], Decimal("3000.00"))
+        self.assertEqual(f25["ahorro"], Decimal("1000.00"))
+        self.assertEqual(f26["balance"], Decimal("2000.00"))
+        self.assertEqual(f26["ahorro"], Decimal("2600.00"))
+        self.assertEqual(f26["ahorro_variacion"], Decimal("1600.00"))
+        self.assertEqual(comp["graficos"]["ahorro"], [1000.0, 2600.0])
+        self.assertEqual(comp["graficos"]["balance"], [3000.0, 2000.0])
+
+    def test_arrastre_saldo_faltante_y_cero_explicito(self) -> None:
+        """Arrastra el último saldo si falta una cuenta en un mes, pero respeta saldo explícito 0.00 y no proyecta meses vacíos."""
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2026, mes=11, saldo=Decimal("500.00"))
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_b, anio=2026, mes=11, saldo=Decimal("1000.00"))
+        # En diciembre falta cuenta_b -> debe arrastrar 1000.00
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2026, mes=12, saldo=Decimal("600.00"))
+        # En enero 2027 cuenta_b se registra explícitamente a 0.00 -> NO debe arrastrar 1000.00
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2027, mes=1, saldo=Decimal("600.00"))
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_b, anio=2027, mes=1, saldo=Decimal("0.00"))
+
+        saldos = FinanzasService._calcular_saldos_consolidados_por_mes()
+        self.assertEqual(saldos[(2026, 11)]["total"], Decimal("1500.00"))
+        self.assertFalse(saldos[(2026, 11)]["tiene_arrastre"])
+        self.assertEqual(saldos[(2026, 12)]["total"], Decimal("1600.00"))
+        self.assertTrue(saldos[(2026, 12)]["tiene_arrastre"])
+        self.assertEqual(saldos[(2027, 1)]["total"], Decimal("600.00"))
+        self.assertFalse(saldos[(2027, 1)]["tiene_arrastre"])
+        # Meses sin ningún registro no se proyectan
+        self.assertNotIn((2027, 2), saldos)
+
+    def test_conciliacion_transferencias_no_altera_ingresos_ni_gastos(self) -> None:
+        """Aportaciones y retiradas cuadran cuenta corriente y calculan rendimiento sin alterar ingresos/gastos."""
+        from datetime import date
+
+        Ingreso.objects.create(usuario=self.user, elemento=self.elem_ing, monto=Decimal("4000.00"), fecha=date(2026, 3, 1))
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_gas, concepto="Alquiler", monto=Decimal("2500.00"), fecha=date(2026, 3, 5))
+
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2026, mes=2, saldo=Decimal("1000.00"))
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2026, mes=3, saldo=Decimal("1950.00"))
+
+        TransferenciaAhorro.objects.create(
+            usuario=self.user,
+            cuenta=self.cuenta_a,
+            tipo=TransferenciaAhorro.Tipo.APORTACION,
+            monto=Decimal("1200.00"),
+            fecha=date(2026, 3, 10),
+            concepto="Ahorro mensual",
+        )
+        TransferenciaAhorro.objects.create(
+            usuario=self.user,
+            cuenta=self.cuenta_a,
+            tipo=TransferenciaAhorro.Tipo.RETIRADA,
+            monto=Decimal("300.00"),
+            fecha=date(2026, 3, 20),
+            concepto="Imprevisto",
+        )
+
+        kpis = FinanzasService.calcular_kpis(date(2026, 3, 1), date(2026, 4, 1))
+        self.assertEqual(kpis["total_ingresos"], Decimal("4000.00"))
+        self.assertEqual(kpis["total_gastos"], Decimal("2500.00"))
+        self.assertEqual(kpis["balance_operativo"], Decimal("1500.00"))
+        self.assertEqual(kpis["transferencias"]["aportaciones"], Decimal("1200.00"))
+        self.assertEqual(kpis["transferencias"]["retiradas"], Decimal("300.00"))
+        self.assertEqual(kpis["transferencias"]["neto"], Decimal("900.00"))
+        # Cuenta corriente = 1500 - 900 = 600
+        self.assertEqual(kpis["variacion_cuenta_corriente"], Decimal("600.00"))
+        # Saldo real pasó de 1000 a 1950 (+950); transferido neto = 900 -> rendimiento = +50
+        self.assertEqual(kpis["ahorro_total_cuentas"], Decimal("1950.00"))
+        self.assertEqual(kpis["variacion_ahorro_cuentas"], Decimal("950.00"))
+        self.assertEqual(kpis["rendimiento_ahorro"], Decimal("50.00"))
+
+    def test_transferencia_crud_y_actualizar_saldo_automatico(self) -> None:
+        """Verifica alta con fecha dd/mm/yyyy, actualización automática de saldo, edición y borrado."""
+        from datetime import date
+
+        RegistroSaldoMensual.objects.create(cuenta=self.cuenta_a, anio=2026, mes=4, saldo=Decimal("2000.00"))
+
+        client = Client()
+        client.force_login(self.user)
+
+        # 1. Crear aportación con actualizar_saldo=True en mes 5 (debe partir del saldo previo de mes 4: 2000 + 500 = 2500)
+        res_create = client.post(
+            reverse("finanzas:transferencia_create"),
+            {
+                "cuenta": self.cuenta_a.id,
+                "tipo": TransferenciaAhorro.Tipo.APORTACION,
+                "monto": "500.00",
+                "fecha": "15/05/2026",
+                "concepto": "Aportación mayo",
+                "notas": "",
+                "actualizar_saldo": "on",
+            },
+        )
+        self.assertEqual(res_create.status_code, 302)
+        transf = TransferenciaAhorro.objects.get(concepto="Aportación mayo")
+        self.assertEqual(transf.fecha, date(2026, 5, 15))
+        reg_mayo = RegistroSaldoMensual.objects.get(cuenta=self.cuenta_a, anio=2026, mes=5)
+        self.assertEqual(reg_mayo.saldo, Decimal("2500.00"))
+
+        # 2. Editar transferencia
+        res_update = client.post(
+            reverse("finanzas:transferencia_update", args=[transf.id]),
+            {
+                "cuenta": self.cuenta_a.id,
+                "tipo": TransferenciaAhorro.Tipo.APORTACION,
+                "monto": "550.00",
+                "fecha": "16/05/2026",
+                "concepto": "Aportación mayo editada",
+                "notas": "Nota",
+            },
+        )
+        self.assertEqual(res_update.status_code, 302)
+        transf.refresh_from_db()
+        self.assertEqual(transf.monto, Decimal("550.00"))
+
+        # 3. Eliminar transferencia
+        res_delete = client.post(reverse("finanzas:transferencia_delete", args=[transf.id]))
+        self.assertEqual(res_delete.status_code, 302)
+        self.assertFalse(TransferenciaAhorro.objects.filter(id=transf.id).exists())
+
+    def test_periodo_anterior_exacto_y_distribucion_filtrada_por_mes(self) -> None:
+        """Verifica que marzo compara contra febrero exacto y que la distribución del donut respeta el mes."""
+        from datetime import date
+
+        prev_ini, prev_fin = FinanzasService._calcular_periodo_anterior(date(2026, 3, 1), date(2026, 4, 1))
+        self.assertEqual((prev_ini, prev_fin), (date(2026, 2, 1), date(2026, 3, 1)))
+
+        prev_ini_an, prev_fin_an = FinanzasService._calcular_periodo_anterior(date(2026, 1, 1), date(2027, 1, 1))
+        self.assertEqual((prev_ini_an, prev_fin_an), (date(2025, 1, 1), date(2026, 1, 1)))
+
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_gas, concepto="Enero", monto=Decimal("100.00"), fecha=date(2026, 1, 10))
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_gas, concepto="Marzo", monto=Decimal("250.00"), fecha=date(2026, 3, 10))
+
+        datos_marzo = FinanzasService.get_datos_graficos_anuales(2026, mes=3)
+        self.assertEqual(datos_marzo["distribucion"]["data"], [250.0])
+
+        datos_anio = FinanzasService.get_datos_graficos_anuales(2026)
+        self.assertEqual(datos_anio["distribucion"]["data"], [350.0])
 
 
 

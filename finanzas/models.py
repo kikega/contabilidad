@@ -398,3 +398,66 @@ class RegistroSaldoMensual(models.Model):
     def __str__(self) -> str:
         return f"{self.cuenta.nombre} ({self.mes}/{self.anio}): {self.saldo}€"
 
+
+class TransferenciaAhorro(models.Model):
+    """Traspaso interno entre cuenta corriente y una cuenta de ahorro (no computa como gasto ni ingreso)."""
+
+    class Tipo(models.TextChoices):
+        APORTACION = "APORTACION", _("Aportación (Cuenta corriente → Ahorro)")
+        RETIRADA = "RETIRADA", _("Retirada (Ahorro → Cuenta corriente)")
+
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="transferencias_ahorro",
+        verbose_name=_("usuario responsable"),
+    )
+    cuenta = models.ForeignKey(
+        CuentaAhorro,
+        on_delete=models.CASCADE,
+        related_name="transferencias",
+        verbose_name=_("cuenta de ahorro"),
+    )
+    tipo = models.CharField(
+        _("tipo de movimiento"),
+        max_length=20,
+        choices=Tipo.choices,
+        default=Tipo.APORTACION,
+        db_index=True,
+    )
+    monto = models.DecimalField(
+        _("importe (€)"),
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    fecha = models.DateField(
+        _("fecha de transferencia"),
+        default=timezone.now,
+        db_index=True,
+    )
+    concepto = models.CharField(_("concepto"), max_length=255, blank=True)
+    notas = models.TextField(_("observaciones"), blank=True)
+    creado_en = models.DateTimeField(_("creado en"), auto_now_add=True)
+    actualizado_en = models.DateTimeField(_("actualizado en"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("transferencia de ahorro")
+        verbose_name_plural = _("transferencias de ahorro")
+        ordering = ["-fecha", "-creado_en"]
+        indexes = [
+            models.Index(fields=["fecha", "tipo"]),
+            models.Index(fields=["cuenta", "fecha"]),
+        ]
+
+    @property
+    def monto_con_signo(self) -> Decimal:
+        """Devuelve el importe positivo para aportaciones y negativo para retiradas."""
+        return self.monto if self.tipo == self.Tipo.APORTACION else -self.monto
+
+    def __str__(self) -> str:
+        signo = "+" if self.tipo == self.Tipo.APORTACION else "-"
+        return f"{self.get_tipo_display()} - {self.cuenta.nombre}: {signo}{self.monto}€ ({self.fecha})"
+

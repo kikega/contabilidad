@@ -29,6 +29,11 @@
           <i data-lucide="credit-card" class="w-3.5 h-3.5 inline mr-1 -mt-0.5"></i> Tarjetas: {{ resumen_anual.total_anual_liq_tarjeta|floatformat:2 }} €
         </span>
         {% endif %}
+        {% if resumen_anual.total_anual_aportaciones > 0 or resumen_anual.total_anual_retiradas > 0 %}
+        <span class="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800" title="Aportaciones: +{{ resumen_anual.total_anual_aportaciones|floatformat:2 }} € | Retiradas: -{{ resumen_anual.total_anual_retiradas|floatformat:2 }} €">
+          <i data-lucide="arrow-left-right" class="w-3.5 h-3.5 inline mr-1 -mt-0.5"></i> Ahorro transferido: {% if resumen_anual.total_anual_transferencias > 0 %}+{% endif %}{{ resumen_anual.total_anual_transferencias|floatformat:2 }} €
+        </span>
+        {% endif %}
         <span class="px-3 py-1.5 rounded-xl {% if resumen_anual.balance_anual >= 0 %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800{% else %}bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800{% endif %}">
           Balance: {% if resumen_anual.balance_anual > 0 %}+{% endif %}{{ resumen_anual.balance_anual|floatformat:2 }} € ({{ resumen_anual.ratio_ahorro_anual }}% ahorro)
         </span>
@@ -154,6 +159,46 @@
               {% if resumen_anual.balance_anual > 0 %}+{% endif %}{{ resumen_anual.balance_anual|floatformat:2 }} €
             </td>
           </tr>
+
+          {% if resumen_anual.total_anual_aportaciones > 0 or resumen_anual.total_anual_retiradas > 0 %}
+          <!-- Fila Transferencias a Ahorro (Neto) -->
+          <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+            <td class="px-4 py-3 whitespace-nowrap sticky left-0 z-10 bg-white/95 dark:bg-slate-900/95 font-bold text-purple-600 dark:text-purple-400 flex items-center space-x-2 border-r border-slate-200/60 dark:border-slate-800/60">
+              <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+              <span>Transferencias a Ahorro (Neto)</span>
+            </td>
+            {% for item in resumen_anual.resumen_global_meses %}
+            <td 
+              class="px-3 py-3 text-right whitespace-nowrap font-bold {% if item.transferencias_netas > 0 %}text-emerald-600 dark:text-emerald-400{% elif item.transferencias_netas < 0 %}text-rose-600 dark:text-rose-400{% else %}text-slate-300 dark:text-slate-600{% endif %} {% if resumen_anual.es_anio_actual and item.mes == resumen_anual.mes_actual %}bg-cyan-50/60 dark:bg-cyan-950/30 border-x border-cyan-200/50 dark:border-cyan-800/40{% endif %}"
+              data-col-mes="{{ item.mes }}"
+            >
+              {% if item.transferencias_netas != 0 %}{% if item.transferencias_netas > 0 %}+{% endif %}{{ item.transferencias_netas|floatformat:2 }} €{% else %}—{% endif %}
+            </td>
+            {% endfor %}
+            <td class="px-4 py-3 text-right whitespace-nowrap font-black text-purple-600 dark:text-purple-400 bg-slate-50/60 dark:bg-slate-800/40">
+              {% if resumen_anual.total_anual_transferencias > 0 %}+{% endif %}{{ resumen_anual.total_anual_transferencias|floatformat:2 }} €
+            </td>
+          </tr>
+
+          <!-- Fila Flujo Neto en Cuenta Corriente -->
+          <tr class="bg-slate-50/40 dark:bg-slate-800/30 font-bold">
+            <td class="px-4 py-3 whitespace-nowrap sticky left-0 z-10 bg-slate-50/95 dark:bg-slate-800/95 text-slate-700 dark:text-slate-200 flex items-center space-x-2 border-r border-slate-200/60 dark:border-slate-800/60" title="Balance Neto menos Transferencias netas a ahorro">
+              <i data-lucide="wallet" class="w-4 h-4 text-slate-500"></i>
+              <span>Flujo Neto en Cuenta Corriente</span>
+            </td>
+            {% for item in resumen_anual.resumen_global_meses %}
+            <td 
+              class="px-3 py-3 text-right whitespace-nowrap font-bold {% if item.flujo_caja > 0 %}text-slate-800 dark:text-slate-200{% elif item.flujo_caja < 0 %}text-amber-600 dark:text-amber-400{% else %}text-slate-400{% endif %} {% if resumen_anual.es_anio_actual and item.mes == resumen_anual.mes_actual %}bg-cyan-50/60 dark:bg-cyan-950/30 border-x border-cyan-200/50 dark:border-cyan-800/40{% endif %}"
+              data-col-mes="{{ item.mes }}"
+            >
+              {% if item.flujo_caja != 0 %}{% if item.flujo_caja > 0 %}+{% endif %}{{ item.flujo_caja|floatformat:2 }} €{% else %}0.00 €{% endif %}
+            </td>
+            {% endfor %}
+            <td class="px-4 py-3 text-right whitespace-nowrap font-black {% if resumen_anual.flujo_caja_anual >= 0 %}text-slate-800 dark:text-slate-200{% else %}text-amber-600 dark:text-amber-400{% endif %} bg-slate-100/60 dark:bg-slate-800/60">
+              {% if resumen_anual.flujo_caja_anual > 0 %}+{% endif %}{{ resumen_anual.flujo_caja_anual|floatformat:2 }} €
+            </td>
+          </tr>
+          {% endif %}
 
         </tbody>
       </table>

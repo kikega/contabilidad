@@ -8,6 +8,7 @@ from finanzas.models import (
     Gasto,
     Ingreso,
     RegistroSaldoMensual,
+    TransferenciaAhorro,
 )
 
 
@@ -109,4 +110,15 @@ class RegistroSaldoMensualAdmin(admin.ModelAdmin):
     list_select_related = ("cuenta",)
     autocomplete_fields = ["cuenta"]
     ordering = ("-anio", "-mes", "cuenta__nombre")
+
+
+@admin.register(TransferenciaAhorro)
+class TransferenciaAhorroAdmin(admin.ModelAdmin):
+    list_display = ("fecha", "cuenta", "tipo", "monto", "concepto", "usuario")
+    list_filter = ("tipo", "cuenta", "fecha", "usuario")
+    search_fields = ("concepto", "notas", "cuenta__nombre", "cuenta__entidad")
+    list_select_related = ("cuenta", "usuario")
+    autocomplete_fields = ["cuenta", "usuario"]
+    date_hierarchy = "fecha"
+    ordering = ("-fecha",)
 
