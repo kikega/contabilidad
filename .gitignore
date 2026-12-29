@@ -23,3 +23,7 @@ static/css/tailwind.min.css
 # Archivos subidos y hojas de datos personales
 media/
 *.ods
+
+# Skills de antigravity
+.agents/
+.gemini/
