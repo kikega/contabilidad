@@ -107,14 +107,15 @@ class LoginRateLimitSecurityTests(TestCase):
             )
             self.assertEqual(res.status_code, 200)
 
-        # El 6º intento (incluso con contraseña correcta) debe ser bloqueado por rate limit
+        # El 6º intento (incluso con contraseña correcta) debe ser bloqueado por rate limit con HTTP 429
         res_bloqueado = self.client.post(
             reverse("usuarios:login"),
             {"username": self.email, "password": self.password},
         )
-        self.assertEqual(res_bloqueado.status_code, 200)
-        self.assertContains(res_bloqueado, "Demasiados intentos fallidos")
-        self.assertContains(res_bloqueado, "bloqueado temporalmente")
+        self.assertEqual(res_bloqueado.status_code, 429)
+        self.assertIn("Retry-After", res_bloqueado.headers)
+        self.assertContains(res_bloqueado, "Demasiados intentos fallidos", status_code=429)
+        self.assertContains(res_bloqueado, "bloqueado temporalmente", status_code=429)
 
     def test_login_exitoso_limpia_intentos_fallidos(self) -> None:
         """Verifica que un login válido tras un fallo limpie el contador en caché."""
@@ -132,4 +133,97 @@ class LoginRateLimitSecurityTests(TestCase):
             {"username": self.email, "password": self.password},
         )
         self.assertEqual(res_ok.status_code, 302)
+
+    def test_login_respeta_next_interno_y_bloquea_open_redirect(self) -> None:
+        """Verifica que ?next= interno se respete tras login y un host externo caiga al dashboard."""
+        from django.urls import reverse
+
+        destino = reverse("comunidad:acta_list")
+        resp_get = self.client.get(reverse("usuarios:login"), {"next": destino})
+        self.assertContains(resp_get, f'name="next" value="{destino}"')
+
+        resp_post = self.client.post(
+            reverse("usuarios:login"),
+            {"username": self.email, "password": self.password, "next": destino},
+        )
+        self.assertRedirects(resp_post, destino)
+
+        self.client.logout()
+        resp_evil = self.client.post(
+            reverse("usuarios:login"),
+            {"username": self.email, "password": self.password, "next": "https://evil.example.com/"},
+        )
+        self.assertRedirects(resp_evil, reverse("finanzas:dashboard"))
+
+
+class PerfilYPasswordTests(TestCase):
+    """Pruebas para edición de perfil y cambio de contraseña del usuario."""
+
+    def setUp(self) -> None:
+        self.password = "PasswordSeguro123!"
+        self.user = Usuario.objects.create_user(
+            email="perfil@familia.com",
+            password=self.password,
+            first_name="Ana",
+            last_name="López",
+        )
+
+    def test_perfil_requiere_login_y_permite_editar_nombre(self) -> None:
+        from django.urls import reverse
+
+        url = reverse("usuarios:perfil")
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+        self.client.force_login(self.user)
+        resp = self.client.post(url, {"first_name": "Ana María", "last_name": "López Ruiz"})
+        self.assertRedirects(resp, url)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.first_name, "Ana María")
+        self.assertEqual(self.user.last_name, "López Ruiz")
+
+    def test_cambio_password_mantiene_sesion_activa(self) -> None:
+        from django.urls import reverse
+
+        self.client.force_login(self.user)
+        nueva_clave = "NuevaPasswordSegura456!"
+        resp = self.client.post(
+            reverse("usuarios:password_change"),
+            {
+                "old_password": self.password,
+                "new_password1": nueva_clave,
+                "new_password2": nueva_clave,
+            },
+        )
+        self.assertRedirects(resp, reverse("usuarios:perfil"))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password(nueva_clave))
+        # La sesión sigue autenticada
+        self.assertEqual(self.client.get(reverse("usuarios:perfil")).status_code, 200)
+
+
+class SeguridadServidorLocalTests(TestCase):
+    """Pruebas de cabeceras CSP, cookies y protección contra spoofing de X-Forwarded-For."""
+
+    def test_get_client_ip_ignora_x_forwarded_for_por_defecto_y_lo_respeta_si_confiable(self) -> None:
+        from django.test import RequestFactory, override_settings
+        from usuarios.views import _get_client_ip
+
+        rf = RequestFactory()
+        req = rf.get("/usuarios/login/", REMOTE_ADDR="192.168.1.50", HTTP_X_FORWARDED_FOR="10.0.0.99")
+
+        with override_settings(TRUST_X_FORWARDED_FOR=False):
+            self.assertEqual(_get_client_ip(req), "192.168.1.50")
+
+        with override_settings(TRUST_X_FORWARDED_FOR=True):
+            self.assertEqual(_get_client_ip(req), "10.0.0.99")
+
+    def test_cabeceras_csp_activas_y_compatibles_con_http_local(self) -> None:
+        from django.urls import reverse
+
+        resp = self.client.get(reverse("usuarios:login"))
+        self.assertEqual(resp.status_code, 200)
+        csp = resp.headers.get("Content-Security-Policy", "")
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertIn("object-src 'none'", csp)
+        self.assertNotIn("upgrade-insecure-requests", csp)
 

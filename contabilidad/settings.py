@@ -1,5 +1,8 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
+from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 
 load_dotenv()
 
@@ -15,8 +18,6 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
-from pathlib import Path
-
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -25,7 +26,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('SECRET_KEY')
+SECRET_KEY = os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("La variable de entorno SECRET_KEY es obligatoria.")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv('DEBUG', 'False') == 'True'
@@ -56,6 +59,7 @@ AUTH_USER_MODEL = "usuarios.Usuario"
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -77,6 +81,7 @@ TEMPLATES = [
                 "django.template.context_processors.debug",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "contabilidad.context_processors.alertas_globales",
             ],
         },
     },
@@ -96,8 +101,24 @@ DATABASES = {
         "PASSWORD": os.getenv("DB_PASSWORD", ""),
         "HOST": os.getenv("DB_HOST", "127.0.0.1"),
         "PORT": os.getenv("DB_PORT", "5432"),
+        "CONN_MAX_AGE": int(os.getenv("DB_CONN_MAX_AGE", "60")) if os.getenv("DB_NAME") != ":memory:" else 0,
     }
 }
+
+# Caché compartida entre workers de Gunicorn sin necesidad de Redis (FileBasedCache en servidor local)
+if os.getenv("DB_NAME") == ":memory:":
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": os.getenv("CACHE_BACKEND", "django.core.cache.backends.filebased.FileBasedCache"),
+            "LOCATION": os.getenv("CACHE_LOCATION", str(BASE_DIR / ".cache")),
+        }
+    }
 
 
 # Password validation
@@ -159,46 +180,105 @@ LOGOUT_REDIRECT_URL = "usuarios:login"
 
 
 # ==============================================================================
-# CONFIGURACIÓN DE SEGURIDAD Y SSL / HTTPS (ENTORNO DE PRODUCCIÓN)
+# CONFIGURACIÓN DE SEGURIDAD (ADAPTADA A SERVIDOR LOCAL HTTP / HTTPS OPCIONAL)
 # ==============================================================================
-# NOTA PARA DESARROLLO:
-# Dado que en el servidor de desarrollo no se usan certificados SSL, el siguiente
-# bloque se mantiene comentado. Si se activara en desarrollo sobre HTTP plano,
-# el navegador sufriría bucles de redirección a https:// y las cookies de sesión/CSRF
-# serían rechazadas.
-#
-# Para activar en el servidor de PRODUCCIÓN (cuando existan certificados SSL válidos),
-# descomentar las siguientes directivas:
-#
-# if not DEBUG:
-#     # Redirige automáticamente todas las peticiones HTTP a HTTPS (puerto 443).
-#     # Evita que el tráfico sensible viaje sin cifrar por la red.
-#     SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True") == "True"
-#
-#     # Marca la cookie de sesión con el atributo 'Secure'. El navegador solo la
-#     # enviará si la conexión es HTTPS, evitando robo de sesión (Session Hijacking).
-#     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "True") == "True"
-#
-#     # Marca la cookie de protección contra CSRF con el atributo 'Secure'.
-#     # Garantiza que el token CSRF viaje exclusivamente cifrado.
-#     CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", "True") == "True"
-#
-#     # HTTP Strict Transport Security (HSTS): Instruye a los navegadores a recordar
-#     # que este dominio debe visitarse SIEMPRE mediante HTTPS durante el tiempo indicado
-#     # (31536000 segundos = 1 año), previniendo ataques Man-in-the-Middle y SSL-strip.
-#     SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
-#     SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("SECURE_HSTS_INCLUDE_SUBDOMAINS", "True") == "True"
-#     SECURE_HSTS_PRELOAD = os.getenv("SECURE_HSTS_PRELOAD", "True") == "True"
-#
-#     # Indica a Django que confíe en la cabecera 'X-Forwarded-Proto: https' enviada por
-#     # un proxy inverso (Nginx, Caddy, Cloudflare, Traefik).
-#     # ¡ATENCIÓN!: Únicamente activar si el proxy inverso está configurado para sanear
-#     # y eliminar esta cabecera si proviene directamente de clientes no confiables.
-#     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Activar TRUST_X_FORWARDED_FOR=True únicamente si existe un proxy inverso de confianza
+# (Nginx, Caddy, Traefik) delante de Gunicorn que sanee la cabecera X-Forwarded-For.
+TRUST_X_FORWARDED_FOR = os.getenv("TRUST_X_FORWARDED_FOR", "False") == "True"
 
-# Directivas de seguridad recomendadas (compatibles tanto con HTTP como con HTTPS):
-SECURE_CONTENT_TYPE_NOSNIFF = True   # Previene ataques basados en adivinación de tipo MIME (MIME-sniffing)
-X_FRAME_OPTIONS = "DENY"             # Protege contra Clickjacking impidiendo incrustar el sitio en iframes
-SECURE_REFERRER_POLICY = "same-origin"  # No filtra URLs internas completas a dominios externos en Referer
+# Activar ENABLE_HTTPS=True solo cuando el servidor disponga de certificados TLS/HTTPS válidos.
+ENABLE_HTTPS = os.getenv("ENABLE_HTTPS", "False") == "True"
+
+# Cookies y cabeceras seguras compatibles con HTTP en red local (LAN)
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_AGE = int(os.getenv("SESSION_COOKIE_AGE", str(60 * 60 * 24 * 7)))
+CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_SAMESITE = "Lax"
+
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
+SECURE_REFERRER_POLICY = "same-origin"
+
+# Content Security Policy nativa de Django 6 (100% self-hosted, sin upgrade-insecure-requests para HTTP local)
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF, CSP.UNSAFE_INLINE] + ([CSP.UNSAFE_EVAL] if DEBUG else []),
+    "style-src": [CSP.SELF, CSP.UNSAFE_INLINE],
+    "img-src": [CSP.SELF, "data:", "blob:"],
+    "font-src": [CSP.SELF, "data:"],
+    "connect-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.SELF],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
+
+if ENABLE_HTTPS:
+    SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", "True") == "True"
+    SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "True") == "True"
+    CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", "True") == "True"
+    SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = os.getenv("SECURE_HSTS_INCLUDE_SUBDOMAINS", "True") == "True"
+    SECURE_HSTS_PRELOAD = os.getenv("SECURE_HSTS_PRELOAD", "True") == "True"
+    if TRUST_X_FORWARDED_FOR:
+        SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+else:
+    # Evita avisos benignos en navegadores al servir por IP local HTTP (http://192.168.x.x)
+    SECURE_CROSS_ORIGIN_OPENER_POLICY = None
+
+
+# ==============================================================================
+# LOGGING ESTRUCTURADO
+# ==============================================================================
+DJANGO_LOG_LEVEL = os.getenv("DJANGO_LOG_LEVEL", "INFO")
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {
+            "format": "[{asctime}] {levelname} {name}: {message}",
+            "style": "{",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "standard",
+        },
+    },
+    "root": {
+        "handlers": ["console"],
+        "level": "WARNING",
+    },
+    "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
+        },
+        "finanzas": {
+            "handlers": ["console"],
+            "level": DJANGO_LOG_LEVEL,
+            "propagate": False,
+        },
+        "seguros": {
+            "handlers": ["console"],
+            "level": DJANGO_LOG_LEVEL,
+            "propagate": False,
+        },
+        "comunidad": {
+            "handlers": ["console"],
+            "level": DJANGO_LOG_LEVEL,
+            "propagate": False,
+        },
+        "usuarios": {
+            "handlers": ["console"],
+            "level": DJANGO_LOG_LEVEL,
+            "propagate": False,
+        },
+    },
+}
 
 

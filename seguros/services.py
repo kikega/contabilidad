@@ -44,7 +44,8 @@ class SeguroService:
         else:
             elem = Elemento.objects.filter(categoria=cat_seguros, nombre=nombre_elem).first()
             # Si el elemento existente ya está vinculado a otra póliza de seguro, desambiguar
-            if elem and hasattr(elem, "seguro") and elem.seguro_id and elem.seguro_id != seguro.id:
+            seguro_vinculado = getattr(elem, "seguro", None) if elem else None
+            if seguro_vinculado is not None and seguro_vinculado.pk != seguro.pk:
                 nombre_elem = f"{nombre_base} ({seguro.numero_poliza})".strip()
                 elem = Elemento.objects.filter(categoria=cat_seguros, nombre=nombre_elem).first()
 
@@ -105,17 +106,17 @@ class SeguroService:
     @staticmethod
     def get_kpis_seguros(qs: QuerySet) -> Dict[str, Any]:
         """Calcula métricas agregadas de pólizas activas para el listado general."""
-        polizas_activas = qs.filter(activo=True)
-        coste_total_anual = polizas_activas.aggregate(
-            total=Sum("prima_actual")
-        )["total"] or Decimal("0.00")
+        polizas_activas = list(qs.filter(activo=True))
+        coste_total_anual = sum((s.prima_anualizada for s in polizas_activas), Decimal("0.00"))
 
-        urgentes = [s for s in polizas_activas if s.estado_vencimiento == "urgente"]
-        proximos = [s for s in polizas_activas if s.estado_vencimiento == "proximo"]
+        vencidos_count = sum(1 for s in polizas_activas if s.estado_vencimiento == "vencido")
+        urgentes_count = sum(1 for s in polizas_activas if s.estado_vencimiento == "urgente")
+        proximos_count = sum(1 for s in polizas_activas if s.estado_vencimiento == "proximo")
 
         return {
             "coste_total_anual": coste_total_anual,
-            "num_polizas": polizas_activas.count(),
-            "urgentes_count": len(urgentes),
-            "proximos_count": len(proximos),
+            "num_polizas": len(polizas_activas),
+            "vencidos_count": vencidos_count,
+            "urgentes_count": urgentes_count,
+            "proximos_count": proximos_count,
         }

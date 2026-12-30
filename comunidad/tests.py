@@ -133,8 +133,12 @@ class ComunidadTests(TestCase):
         resp = self.client.get(url)
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp["Content-Type"], "application/pdf")
+        self.assertEqual(resp["Cache-Control"], "private, no-store")
+        self.assertEqual(resp["X-Content-Type-Options"], "nosniff")
         self.client.logout()
         self.assertEqual(self.client.get(url).status_code, 302)
+        # La ruta /media/ directa no expone archivos privados
+        self.assertEqual(self.client.get(f"/media/{recibo.justificante.name}").status_code, 404)
 
     def test_rechaza_fichero_que_no_es_pdf(self) -> None:
         resp = self.client.post(
@@ -189,9 +193,52 @@ class ComunidadTests(TestCase):
         )
         storage, nombre = recibo.justificante.storage, recibo.justificante.name
         self.assertTrue(storage.exists(nombre))
-        self.client.post(reverse("comunidad:recibo_delete", args=[recibo.pk]))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("comunidad:recibo_delete", args=[recibo.pk]))
         self.assertFalse(ReciboComunidad.objects.exists())
         self.assertFalse(storage.exists(nombre))
+
+    def test_sustituir_pdf_borra_anterior_en_commit_y_rollback_lo_conserva(self) -> None:
+        from django.db import transaction
+
+        recibo = ReciboComunidad.objects.create(
+            tipo="CUOTA",
+            concepto="2T",
+            ejercicio=self.anio,
+            trimestre=2,
+            importe=Decimal("60"),
+            justificante=pdf("original.pdf"),
+        )
+        storage = recibo.justificante.storage
+        nombre_original = recibo.justificante.name
+        recibo_pk = recibo.pk
+        self.assertTrue(storage.exists(nombre_original))
+
+        # Un rollback al borrar no debe eliminar el PDF del disco
+        try:
+            with transaction.atomic():
+                recibo.delete()
+                raise RuntimeError("Fallo simulado")
+        except RuntimeError:
+            pass
+        self.assertTrue(storage.exists(nombre_original))
+
+        # Sustituir el PDF sí debe borrar el anterior tras el commit
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(
+                reverse("comunidad:recibo_update", args=[recibo_pk]),
+                {
+                    "tipo": "CUOTA",
+                    "concepto": "2T",
+                    "ejercicio": self.anio,
+                    "trimestre": 2,
+                    "importe": "60",
+                    "justificante": pdf("nuevo.pdf"),
+                },
+            )
+        recibo = ReciboComunidad.objects.get(pk=recibo_pk)
+        self.assertFalse(storage.exists(nombre_original))
+        self.assertTrue(storage.exists(recibo.justificante.name))
 
     # --- Actas -------------------------------------------------------------
 
@@ -262,3 +309,72 @@ class ComunidadTests(TestCase):
         # 3. Re-ejecutar no duplica registros
         call_command("importar_comunidad", str(ruta_ods), stdout=io.StringIO())
         self.assertEqual(ReciboComunidad.objects.count(), 4)
+
+    def test_marcar_pagado_contabilizar_finanzas_busqueda_next_y_csv(self) -> None:
+        from finanzas.models import Gasto
+
+        recibo = ReciboComunidad.objects.create(
+            tipo="DERRAMA",
+            concepto="Derrama tejado sur",
+            ejercicio=self.anio,
+            importe=Decimal("180.00"),
+        )
+
+        # 1. No permite contabilizar si aún está pendiente
+        resp_pend = self.client.post(reverse("comunidad:recibo_contabilizar", args=[recibo.pk]))
+        self.assertEqual(resp_pend.status_code, 302)
+        self.assertEqual(Gasto.objects.count(), 0)
+
+        # 2. Marcar como pagado con fecha y PDF válido
+        resp_pag = self.client.post(
+            reverse("comunidad:recibo_marcar_pagado", args=[recibo.pk]),
+            {"fecha_pago": f"10/03/{self.anio}", "justificante": pdf("pago_tejado.pdf")},
+        )
+        self.assertEqual(resp_pag.status_code, 302)
+        recibo.refresh_from_db()
+        self.assertTrue(recibo.pagado)
+        self.assertTrue(bool(recibo.justificante))
+
+        # 3. Contabilizar en Finanzas crea Gasto y es idempotente
+        resp_cont = self.client.post(reverse("comunidad:recibo_contabilizar", args=[recibo.pk]))
+        self.assertEqual(resp_cont.status_code, 302)
+        recibo.refresh_from_db()
+        self.assertIsNotNone(recibo.gasto_vinculado_id)
+        self.assertEqual(Gasto.objects.count(), 1)
+        self.assertEqual(recibo.gasto_vinculado.monto, Decimal("180.00"))
+
+        # Re-contabilizar no duplica el gasto
+        self.client.post(reverse("comunidad:recibo_contabilizar", args=[recibo.pk]))
+        self.assertEqual(Gasto.objects.count(), 1)
+
+        # 4. Búsqueda ?q= y exportación CSV
+        resp_q = self.client.get(reverse("comunidad:recibo_list"), {"ejercicio": self.anio, "q": "tejado"})
+        self.assertContains(resp_q, "Derrama tejado sur")
+
+        resp_csv = self.client.get(reverse("comunidad:recibo_exportar_csv"), {"ejercicio": self.anio})
+        self.assertEqual(resp_csv.status_code, 200)
+        self.assertIn("Derrama tejado sur", resp_csv.content.decode("utf-8"))
+
+        # 5. Editar conserva ?next=
+        next_filtro = f"{reverse('comunidad:recibo_list')}?ejercicio={self.anio}&estado=pagado"
+        resp_upd = self.client.post(
+            reverse("comunidad:recibo_update", args=[recibo.pk]),
+            {
+                "tipo": "DERRAMA",
+                "concepto": "Derrama tejado sur editada",
+                "ejercicio": self.anio,
+                "importe": "180.00",
+                "fecha_pago": f"10/03/{self.anio}",
+                "next": next_filtro,
+            },
+        )
+        self.assertRedirects(resp_upd, next_filtro)
+
+    def test_ruta_justificante_sanea_nombre_de_archivo(self) -> None:
+        from comunidad.models import ruta_justificante
+
+        recibo = ReciboComunidad(ejercicio=2026)
+        ruta = ruta_justificante(recibo, "recibo comunidad (2026) #1!.pdf")
+        self.assertTrue(ruta.startswith("comunidad/recibos/2026/"))
+        self.assertNotIn(" ", ruta)
+        self.assertNotIn("#", ruta)

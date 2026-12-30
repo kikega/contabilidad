@@ -32,10 +32,16 @@
             </div>
           </div>
           {% if fila.cuenta.objetivo_monto %}
-          <div class="mt-2">
-            <span class="text-[10px] font-semibold text-slate-400" title="Objetivo de la cuenta">
-              Meta: {{ fila.cuenta.objetivo_monto|floatformat:0 }} €
-            </span>
+          <div class="mt-2 space-y-1">
+            <div class="flex items-center justify-between text-[10px] font-semibold">
+              <span class="text-slate-400" title="Objetivo de la cuenta">Meta: {{ fila.cuenta.objetivo_monto|floatformat:0 }} €</span>
+              {% if fila.porcentaje_meta is not None %}
+              <span class="{% if fila.porcentaje_meta >= 100 %}text-emerald-600 dark:text-emerald-400{% else %}text-cyan-600 dark:text-cyan-400{% endif %} font-bold">{{ fila.porcentaje_meta }}%</span>
+              {% endif %}
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+              <div class="h-full rounded-full {% if fila.porcentaje_meta >= 100 %}bg-emerald-500{% else %}bg-cyan-500{% endif %}" style="width: {{ fila.porcentaje_meta_barra }}%;"></div>
+            </div>
           </div>
           {% endif %}
         </th>

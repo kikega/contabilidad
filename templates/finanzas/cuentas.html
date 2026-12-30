@@ -22,20 +22,36 @@
     </div>
 
     <!-- Acciones Rápidas -->
-    <div class="flex items-center space-x-2.5">
-      <a id="btn-add-ingreso-cuentas" href="{% url 'finanzas:ingreso_create' %}?next={% url 'finanzas:cuentas' %}?anio={{ anio_actual }}" data-base-url="{% url 'finanzas:ingreso_create' %}" data-cuentas-url="{% url 'finanzas:cuentas' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all cursor-pointer">
+    {% url 'finanzas:cuentas' as cuentas_base_url %}
+    {% with anio_s=anio_actual|stringformat:'s' %}
+    {% with next_cuentas=cuentas_base_url|add:'?anio='|add:anio_s %}
+    <div class="no-print flex flex-wrap items-center gap-2">
+      <a id="btn-add-ingreso-cuentas" href="{% url 'finanzas:ingreso_create' %}?next={{ next_cuentas|urlencode }}" data-base-url="{% url 'finanzas:ingreso_create' %}" data-cuentas-url="{% url 'finanzas:cuentas' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all cursor-pointer">
         <i data-lucide="plus-circle" class="w-4 h-4 mr-1.5"></i>
         <span>Añadir Ingreso</span>
       </a>
-      <a id="btn-add-gasto-cuentas" href="{% url 'finanzas:gasto_create' %}?next={% url 'finanzas:cuentas' %}?anio={{ anio_actual }}" data-base-url="{% url 'finanzas:gasto_create' %}" data-cuentas-url="{% url 'finanzas:cuentas' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-slate-800 to-slate-700 hover:from-slate-700 hover:to-slate-600 dark:from-slate-700 dark:to-slate-600 dark:hover:from-slate-600 dark:hover:to-slate-500 shadow-sm transition-all cursor-pointer">
+      <a id="btn-add-gasto-cuentas" href="{% url 'finanzas:gasto_create' %}?next={{ next_cuentas|urlencode }}" data-base-url="{% url 'finanzas:gasto_create' %}" data-cuentas-url="{% url 'finanzas:cuentas' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-slate-800 to-slate-700 hover:from-slate-700 hover:to-slate-600 dark:from-slate-700 dark:to-slate-600 dark:hover:from-slate-600 dark:hover:to-slate-500 shadow-sm transition-all cursor-pointer">
         <i data-lucide="minus-circle" class="w-4 h-4 mr-1.5"></i>
         <span>Añadir Gasto</span>
       </a>
+      <a href="{% url 'finanzas:precargar_fijos' %}?anio={{ anio_actual }}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-200 dark:border-cyan-800 transition-all">
+        <i data-lucide="repeat" class="w-4 h-4 mr-1.5"></i>
+        <span>Precargar Fijos</span>
+      </a>
+      <a id="btn-export-csv-cuentas" href="{% url 'finanzas:cuentas_exportar_csv' %}?anio={{ anio_actual }}" data-base-url="{% url 'finanzas:cuentas_exportar_csv' %}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-all">
+        <i data-lucide="download" class="w-4 h-4 mr-1.5 text-cyan-500"></i>
+        <span>CSV</span>
+      </a>
+      <button type="button" onclick="window.print()" title="Imprimir o guardar como PDF" class="inline-flex items-center px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-all cursor-pointer">
+        <i data-lucide="printer" class="w-4 h-4"></i>
+      </button>
     </div>
+    {% endwith %}
+    {% endwith %}
   </div>
 
   <!-- Barra de Herramientas y Controles (Años, Trimestres, Buscador y Acordeones) -->
-  <div class="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
+  <div class="no-print bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
     
     <!-- Fila 1: Selector de Año y Selector de Periodo / Trimestre -->
     <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800/60">
@@ -222,9 +238,14 @@
     ['btn-add-ingreso-cuentas', 'btn-add-gasto-cuentas'].forEach(id => {
       const link = document.getElementById(id);
       if (link && link.dataset.baseUrl && link.dataset.cuentasUrl) {
-        link.href = `${link.dataset.baseUrl}?next=${link.dataset.cuentasUrl}?anio=${year}`;
+        const nextEncoded = encodeURIComponent(`${link.dataset.cuentasUrl}?anio=${year}`);
+        link.href = `${link.dataset.baseUrl}?next=${nextEncoded}`;
       }
     });
+    const csvLink = document.getElementById('btn-export-csv-cuentas');
+    if (csvLink && csvLink.dataset.baseUrl) {
+      csvLink.href = `${csvLink.dataset.baseUrl}?anio=${year}`;
+    }
   }
 
   // Acordeón: Colapsar / Expandir una categoría individual

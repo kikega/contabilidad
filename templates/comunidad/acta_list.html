@@ -52,8 +52,8 @@
     </div>
   </div>
 
-  <!-- Filtro por año -->
-  <form method="GET" class="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+  <!-- Filtro por año y búsqueda -->
+  <form method="GET" class="no-print flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
     <div>
       <label for="f-ejercicio" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Año</label>
       <select id="f-ejercicio" name="ejercicio" onchange="this.form.submit()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
@@ -63,7 +63,14 @@
         {% endfor %}
       </select>
     </div>
-    <noscript><button type="submit" class="px-3 py-1.5 rounded-lg text-sm bg-cyan-600 text-white">Filtrar</button></noscript>
+    <div class="flex-1 min-w-[200px]">
+      <label for="f-q" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Buscar</label>
+      <input id="f-q" type="search" name="q" value="{{ q_actual }}" placeholder="Orden del día, acuerdos u observaciones..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+    </div>
+    <button type="submit" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white cursor-pointer">Filtrar</button>
+    {% if q_actual or ejercicio_actual %}
+    <a href="{% url 'comunidad:acta_list' %}" class="text-xs font-semibold text-slate-500 hover:text-cyan-600 py-1.5">Limpiar</a>
+    {% endif %}
   </form>
 
   <!-- Tabla de juntas -->
@@ -116,12 +123,13 @@
               {% endif %}
             </td>
 
-            <td class="px-6 py-4 whitespace-nowrap text-right space-x-1">
-              <a href="{% url 'comunidad:acta_update' acta.pk %}" title="Editar" aria-label="Editar junta del {{ acta.fecha_reunion|date:'d/m/Y' }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
+            <td class="px-6 py-4 whitespace-nowrap text-right space-x-1 no-print">
+              <a href="{% url 'comunidad:acta_update' acta.pk %}?next={{ current_url|urlencode }}" title="Editar" aria-label="Editar junta del {{ acta.fecha_reunion|date:'d/m/Y' }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
-              <form method="POST" action="{% url 'comunidad:acta_delete' acta.pk %}" class="inline-block" onsubmit="return confirm('¿Eliminar esta junta y su acta?');">
+              <form method="POST" action="{% url 'comunidad:acta_delete' acta.pk %}" class="inline-block" data-confirm="¿Eliminar esta junta y su acta?">
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{{ current_url }}">
                 <button type="submit" aria-label="Eliminar junta del {{ acta.fecha_reunion|date:'d/m/Y' }}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
@@ -143,6 +151,19 @@
         </tbody>
       </table>
     </div>
+    {% if is_paginated %}
+    <div class="no-print px-6 py-4 bg-slate-50/50 dark:bg-slate-800/20 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs">
+      <span class="text-slate-500">Página <strong>{{ page_obj.number }}</strong> de <strong>{{ page_obj.paginator.num_pages }}</strong></span>
+      <div class="flex items-center space-x-1.5">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}{% if querystring_sin_page %}&{{ querystring_sin_page }}{% endif %}" class="px-3 py-1.5 rounded-lg font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50">Anterior</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}{% if querystring_sin_page %}&{{ querystring_sin_page }}{% endif %}" class="px-3 py-1.5 rounded-lg font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50">Siguiente</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 
 </div>

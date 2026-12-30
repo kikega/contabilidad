@@ -1,11 +1,13 @@
 """Servicios y capa de lógica de negocio para cálculos financieros y agregaciones."""
 
+import calendar
 from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Optional, Tuple
 from collections import defaultdict
 from django.db.models import Case, Count, DecimalField, IntegerField, Q, Sum, Value, When, QuerySet
 from django.db.models.functions import Coalesce, ExtractYear, TruncMonth
+from django.urls import reverse
 from django.utils import timezone
 
 from finanzas.models import (
@@ -14,6 +16,7 @@ from finanzas.models import (
     Elemento,
     Gasto,
     Ingreso,
+    PresupuestoCategoria,
     RegistroSaldoMensual,
     TransferenciaAhorro,
 )
@@ -31,6 +34,9 @@ class FinanzasService:
         "Ene", "Feb", "Mar", "Abr", "May", "Jun",
         "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"
     ]
+
+    TIPOS_CATEGORIA_GASTO = (Categoria.Tipo.GASTO, Categoria.Tipo.ESPECIAL_TARJETA)
+    FILTRO_CATEGORIA_TARJETA = Q(es_tarjeta=True) | Q(tipo=Categoria.Tipo.ESPECIAL_TARJETA)
 
     @classmethod
     def get_anios_disponibles(cls, usuario_id: Optional[int] = None) -> List[int]:
@@ -67,18 +73,18 @@ class FinanzasService:
     @classmethod
     def get_categorias_gasto_queryset(cls, elementos_prefetch=None) -> QuerySet[Categoria]:
         """Obtiene el queryset de categorías de gasto ordenadas con prioridad:
-        1. Tarjetas (nombres con 'tarjeta')
+        1. Tarjetas (es_tarjeta=True o tipo ESPECIAL_TARJETA)
         2. Gastos Casa (nombres con 'gastos casa' o 'casa')
         3. Resto de categorías por orden alfabético.
         """
         prioridad_orden = Case(
-            When(nombre__icontains="tarjeta", then=Value(1)),
+            When(cls.FILTRO_CATEGORIA_TARJETA, then=Value(1)),
             When(Q(nombre__icontains="gastos casa") | Q(nombre__iexact="casa"), then=Value(2)),
             default=Value(3),
             output_field=IntegerField(),
         )
         return (
-            Categoria.objects.filter(tipo=Categoria.Tipo.GASTO)
+            Categoria.objects.filter(tipo__in=cls.TIPOS_CATEGORIA_GASTO)
             .annotate(prioridad_orden=prioridad_orden)
             .prefetch_related(elementos_prefetch or "elementos")
             .order_by("prioridad_orden", "nombre")
@@ -294,7 +300,8 @@ class FinanzasService:
         cls,
         fecha_inicio: date,
         fecha_fin: date,
-        usuario_id: Optional[int] = None
+        usuario_id: Optional[int] = None,
+        saldos_por_mes: Optional[Dict[Tuple[int, int], Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Calcula los indicadores clave de rendimiento (KPIs) para el periodo seleccionado."""
         filtro_ingresos = Q(fecha__gte=fecha_inicio, fecha__lt=fecha_fin)
@@ -304,16 +311,32 @@ class FinanzasService:
             filtro_ingresos &= Q(usuario_id=usuario_id)
             filtro_gastos &= Q(usuario_id=usuario_id)
 
-        # Totales periodo actual (excluyendo desglose de tarjeta para no duplicar con la liquidación)
-        filtro_gastos_computables = filtro_gastos & ~Q(medio_pago=Gasto.MedioPago.TARJETA)
-
         total_ingresos = Ingreso.objects.filter(filtro_ingresos).aggregate(
             total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
         )["total"]
 
-        total_gastos = Gasto.objects.filter(filtro_gastos_computables).aggregate(
-            total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
-        )["total"]
+        # Totales de gastos del periodo en una sola consulta condicional
+        gastos_agg = Gasto.objects.filter(filtro_gastos).aggregate(
+            total_computables=Coalesce(
+                Sum("monto", filter=~Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                Decimal("0.00"),
+                output_field=DecimalField(),
+            ),
+            total_tarjetas=Coalesce(
+                Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)),
+                Decimal("0.00"),
+                output_field=DecimalField(),
+            ),
+            total_desglose=Coalesce(
+                Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                Decimal("0.00"),
+                output_field=DecimalField(),
+            ),
+        )
+        total_gastos = gastos_agg["total_computables"]
+        total_tarjetas = gastos_agg["total_tarjetas"]
+        total_desglose_tarjeta = gastos_agg["total_desglose"]
+        resto_tarjeta_sin_desglosar = max(Decimal("0.00"), total_tarjetas - total_desglose_tarjeta)
 
         balance_operativo = total_ingresos - total_gastos
         ratio_balance = (
@@ -339,7 +362,8 @@ class FinanzasService:
         variacion_cuenta_corriente = (balance_operativo - transferencias_netas).quantize(Decimal("0.01"))
 
         # Ahorro real consolidado desde Cuentas de Ahorro (RegistroSaldoMensual)
-        saldos_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
+        if saldos_por_mes is None:
+            saldos_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
         resumen_ahorro = cls._resumen_ahorro_periodo(fecha_inicio, fecha_fin, saldos_por_mes)
         ahorro_total_cuentas = resumen_ahorro["saldo_cierre"]
         variacion_ahorro_cuentas = resumen_ahorro["variacion"]
@@ -357,37 +381,32 @@ class FinanzasService:
             else Decimal("0.00")
         )
 
-        # Métrica de Control & Reducción de Tarjeta
-        total_tarjetas = Gasto.objects.filter(
-            filtro_gastos, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA
-        ).aggregate(total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField()))["total"]
-
-        total_desglose_tarjeta = Gasto.objects.filter(
-            filtro_gastos, medio_pago=Gasto.MedioPago.TARJETA
-        ).aggregate(total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField()))["total"]
-
-        resto_tarjeta_sin_desglosar = max(Decimal("0.00"), total_tarjetas - total_desglose_tarjeta)
-
         # Comparativa con el periodo anterior exacto
         prev_inicio, prev_fin = cls._calcular_periodo_anterior(fecha_inicio, fecha_fin)
 
         filtro_prev_ing = Q(fecha__gte=prev_inicio, fecha__lt=prev_fin)
-        filtro_prev_gas = Q(fecha__gte=prev_inicio, fecha__lt=prev_fin) & ~Q(medio_pago=Gasto.MedioPago.TARJETA)
-        filtro_prev_tarjeta = Q(fecha__gte=prev_inicio, fecha__lt=prev_fin, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
+        filtro_prev_gas = Q(fecha__gte=prev_inicio, fecha__lt=prev_fin)
         if usuario_id:
             filtro_prev_ing &= Q(usuario_id=usuario_id)
             filtro_prev_gas &= Q(usuario_id=usuario_id)
-            filtro_prev_tarjeta &= Q(usuario_id=usuario_id)
 
         prev_ingresos = Ingreso.objects.filter(filtro_prev_ing).aggregate(
             total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
         )["total"]
-        prev_gastos = Gasto.objects.filter(filtro_prev_gas).aggregate(
-            total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
-        )["total"]
-        prev_tarjetas = Gasto.objects.filter(filtro_prev_tarjeta).aggregate(
-            total=Coalesce(Sum("monto"), Decimal("0.00"), output_field=DecimalField())
-        )["total"]
+        prev_gastos_agg = Gasto.objects.filter(filtro_prev_gas).aggregate(
+            total_computables=Coalesce(
+                Sum("monto", filter=~Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                Decimal("0.00"),
+                output_field=DecimalField(),
+            ),
+            total_tarjetas=Coalesce(
+                Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)),
+                Decimal("0.00"),
+                output_field=DecimalField(),
+            ),
+        )
+        prev_gastos = prev_gastos_agg["total_computables"]
+        prev_tarjetas = prev_gastos_agg["total_tarjetas"]
         prev_balance = prev_ingresos - prev_gastos
 
         def calc_variacion(actual: Decimal, previo: Decimal) -> Tuple[Decimal, str]:
@@ -525,6 +544,7 @@ class FinanzasService:
     def get_comparativa_anual(
         cls,
         usuario_id: Optional[int] = None,
+        saldos_por_mes: Optional[Dict[Tuple[int, int], Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Agrega por año ingresos, gastos, balance operativo, transferencias y ahorro real de cuentas de ahorro."""
         filtro_ing = Q()
@@ -539,7 +559,8 @@ class FinanzasService:
         hoy = timezone.localdate()
 
         # Saldos consolidados reales de cuentas de ahorro (con arrastre)
-        saldos_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
+        if saldos_por_mes is None:
+            saldos_por_mes = cls._calcular_saldos_consolidados_por_mes(usuario_id)
 
         # Ingresos totales por año
         ingresos_qs = (
@@ -577,17 +598,37 @@ class FinanzasService:
             .annotate(total=Sum("monto"))
         )
 
-        # Totales reales de gastos por año (excluyendo desgloses de tarjeta para no duplicar con las liquidaciones)
-        gastos_totales_qs = (
+        # Totales reales de gastos, liquidaciones y desgloses de tarjeta por año en una sola consulta
+        gastos_anio_agg_qs = (
             Gasto.objects.filter(filtro_gas)
-            .exclude(medio_pago=Gasto.MedioPago.TARJETA)
             .annotate(anio=ExtractYear("fecha"))
             .values("anio")
-            .annotate(total=Sum("monto"))
+            .annotate(
+                total_computables=Coalesce(
+                    Sum("monto", filter=~Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                    Decimal("0.00"),
+                    output_field=DecimalField(),
+                ),
+                total_liq=Coalesce(
+                    Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)),
+                    Decimal("0.00"),
+                    output_field=DecimalField(),
+                ),
+                total_desg=Coalesce(
+                    Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                    Decimal("0.00"),
+                    output_field=DecimalField(),
+                ),
+            )
         )
-        gastos_por_anio: Dict[int, Decimal] = {
-            int(f["anio"]): f["total"] for f in gastos_totales_qs
-        }
+        gastos_por_anio: Dict[int, Decimal] = {}
+        liq_por_anio: Dict[int, Decimal] = {}
+        desg_por_anio: Dict[int, Decimal] = {}
+        for f in gastos_anio_agg_qs:
+            anio_g = int(f["anio"])
+            gastos_por_anio[anio_g] = f["total_computables"]
+            liq_por_anio[anio_g] = f["total_liq"]
+            desg_por_anio[anio_g] = f["total_desg"]
 
         gastos_por_cat: Dict[int, Dict[int, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
         categorias_info: Dict[int, Dict[str, str]] = {}
@@ -625,23 +666,6 @@ class FinanzasService:
                 "color": f["elemento__categoria__color"] or "#3BB8DB",
             }
             gastos_graf_por_cat[cid][anio_g] += f["total"]
-
-        # Resto no desglosado de tarjeta por año
-        liq_por_anio_qs = (
-            Gasto.objects.filter(filtro_gas, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
-            .annotate(anio=ExtractYear("fecha"))
-            .values("anio")
-            .annotate(total=Sum("monto"))
-        )
-        liq_por_anio = {int(f["anio"]): f["total"] for f in liq_por_anio_qs}
-
-        desg_por_anio_qs = (
-            Gasto.objects.filter(filtro_gas, medio_pago=Gasto.MedioPago.TARJETA)
-            .annotate(anio=ExtractYear("fecha"))
-            .values("anio")
-            .annotate(total=Sum("monto"))
-        )
-        desg_por_anio = {int(f["anio"]): f["total"] for f in desg_por_anio_qs}
 
         color_tarjeta = (
             Gasto.objects.filter(filtro_gas, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)
@@ -845,41 +869,41 @@ class FinanzasService:
             _agregados_por_elemento_mes(Gasto),
         )
 
-        # 2.1 Totales globales de gastos mes a mes (excluyendo desglose de tarjeta para no duplicar con la liquidación)
+        # 2.1 Totales globales de gastos y tarjetas mes a mes en una sola consulta condicional
         totales_gastos_mes = [Decimal("0.00")] * 12
-        qs_gastos_computables = (
-            Gasto.objects.filter(fecha__gte=inicio_anio, fecha__lt=fin_anio)
-            .exclude(medio_pago=Gasto.MedioPago.TARJETA)
-        )
-        if usuario_id:
-            qs_gastos_computables = qs_gastos_computables.filter(usuario_id=usuario_id)
-
-        agrup_gastos_mes = (
-            qs_gastos_computables.annotate(mes=TruncMonth("fecha"))
-            .values("mes")
-            .annotate(total=Sum("monto"))
-        )
-        for fila in agrup_gastos_mes:
-            totales_gastos_mes[fila["mes"].month - 1] = fila["total"]
-        total_anual_gastos = sum(totales_gastos_mes, Decimal("0.00"))
-
-        # 2.2 Control y análisis de tarjetas en el año
-        qs_tarjetas_liq = Gasto.objects.filter(
-            fecha__gte=inicio_anio, fecha__lt=fin_anio, medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA
-        )
-        qs_tarjetas_desg = Gasto.objects.filter(
-            fecha__gte=inicio_anio, fecha__lt=fin_anio, medio_pago=Gasto.MedioPago.TARJETA
-        )
-        if usuario_id:
-            qs_tarjetas_liq = qs_tarjetas_liq.filter(usuario_id=usuario_id)
-            qs_tarjetas_desg = qs_tarjetas_desg.filter(usuario_id=usuario_id)
-
         totales_liq_tarjeta_mes = [Decimal("0.00")] * 12
         totales_desg_tarjeta_mes = [Decimal("0.00")] * 12
-        for f in qs_tarjetas_liq.annotate(mes=TruncMonth("fecha")).values("mes").annotate(total=Sum("monto")):
-            totales_liq_tarjeta_mes[f["mes"].month - 1] = f["total"]
-        for f in qs_tarjetas_desg.annotate(mes=TruncMonth("fecha")).values("mes").annotate(total=Sum("monto")):
-            totales_desg_tarjeta_mes[f["mes"].month - 1] = f["total"]
+        qs_gastos_anio = Gasto.objects.filter(fecha__gte=inicio_anio, fecha__lt=fin_anio)
+        if usuario_id:
+            qs_gastos_anio = qs_gastos_anio.filter(usuario_id=usuario_id)
+
+        agrup_gastos_mes = (
+            qs_gastos_anio.annotate(mes=TruncMonth("fecha"))
+            .values("mes")
+            .annotate(
+                total_computables=Coalesce(
+                    Sum("monto", filter=~Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                    Decimal("0.00"),
+                    output_field=DecimalField(),
+                ),
+                total_liq=Coalesce(
+                    Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.LIQUIDACION_TARJETA)),
+                    Decimal("0.00"),
+                    output_field=DecimalField(),
+                ),
+                total_desg=Coalesce(
+                    Sum("monto", filter=Q(medio_pago=Gasto.MedioPago.TARJETA)),
+                    Decimal("0.00"),
+                    output_field=DecimalField(),
+                ),
+            )
+        )
+        for fila in agrup_gastos_mes:
+            idx = fila["mes"].month - 1
+            totales_gastos_mes[idx] = fila["total_computables"]
+            totales_liq_tarjeta_mes[idx] = fila["total_liq"]
+            totales_desg_tarjeta_mes[idx] = fila["total_desg"]
+        total_anual_gastos = sum(totales_gastos_mes, Decimal("0.00"))
 
         totales_resto_tarjeta_mes = [
             max(Decimal("0.00"), liq - desg)
@@ -1065,6 +1089,14 @@ class FinanzasService:
                 distribucion_data.append(float(saldo_act))
                 distribucion_colors.append(cuenta.color)
 
+            porcentaje_meta_cuenta: Optional[Decimal] = None
+            porcentaje_meta_barra: Decimal = Decimal("0.0")
+            if cuenta.objetivo_monto and cuenta.objetivo_monto > Decimal("0.00"):
+                porcentaje_meta_cuenta = (
+                    (saldo_act / cuenta.objetivo_monto) * Decimal("100.00")
+                ).quantize(Decimal("0.1"))
+                porcentaje_meta_barra = min(porcentaje_meta_cuenta, Decimal("100.0"))
+
             filas_cuentas.append({
                 "cuenta": cuenta,
                 "meses": meses_datos,
@@ -1072,6 +1104,8 @@ class FinanzasService:
                 "ultimo_saldo_anio": ultimo_saldo_cuenta,
                 "variacion_importe": variacion_cuenta_imp,
                 "variacion_porcentaje": variacion_cuenta_pct,
+                "porcentaje_meta": porcentaje_meta_cuenta,
+                "porcentaje_meta_barra": porcentaje_meta_barra,
             })
 
             series_chart_cuentas.append({
@@ -1184,7 +1218,11 @@ class FinanzasService:
                 "abrev": cls.MESES_ABREV[m - 1],
                 "nombre": cls.MESES_NOMBRES[m - 1],
                 "cuentas": [
-                    {**fila["meses"][m - 1], "cuenta_id": fila["cuenta"].id}
+                    {
+                        **fila["meses"][m - 1],
+                        "cuenta_id": fila["cuenta"].id,
+                        "cuenta_nombre": fila["cuenta"].nombre,
+                    }
                     for fila in filas_cuentas
                 ],
                 "total": total_mes.get("total"),
@@ -1237,4 +1275,315 @@ class FinanzasService:
                     "data_anterior": totales_anio_anterior,
                 },
             },
+        }
+
+    @classmethod
+    def buscar_movimientos(
+        cls,
+        anio: Optional[int] = None,
+        mes: Optional[int] = None,
+        tipo: str = "TODOS",
+        categoria_id: Optional[int] = None,
+        elemento_id: Optional[int] = None,
+        medio_pago: str = "",
+        busqueda: str = "",
+    ) -> Dict[str, Any]:
+        """Consulta unificada y filtrable de ingresos, gastos y transferencias con totales."""
+        filtro_fecha = Q()
+        if anio:
+            inicio, fin, _, _ = cls.get_periodo_fechas(anio, mes)
+            filtro_fecha = Q(fecha__gte=inicio, fecha__lt=fin)
+        elif mes:
+            filtro_fecha = Q(fecha__month=mes)
+
+        movimientos: List[Dict[str, Any]] = []
+        total_ingresos = Decimal("0.00")
+        total_gastos = Decimal("0.00")
+        total_gastos_tarjeta = Decimal("0.00")
+        total_transferencias_neto = Decimal("0.00")
+
+        incluir_ingresos = tipo in ("TODOS", "INGRESO") and not medio_pago
+        incluir_gastos = tipo in ("TODOS", "GASTO")
+        incluir_transferencias = (
+            tipo in ("TODOS", "TRANSFERENCIA")
+            and not categoria_id
+            and not elemento_id
+            and not medio_pago
+        )
+
+        if incluir_ingresos:
+            qs_ing = Ingreso.objects.filter(filtro_fecha).select_related("elemento__categoria", "usuario")
+            if categoria_id:
+                qs_ing = qs_ing.filter(elemento__categoria_id=categoria_id)
+            if elemento_id:
+                qs_ing = qs_ing.filter(elemento_id=elemento_id)
+            if busqueda:
+                qs_ing = qs_ing.filter(
+                    Q(descripcion__icontains=busqueda)
+                    | Q(notas__icontains=busqueda)
+                    | Q(elemento__nombre__icontains=busqueda)
+                    | Q(elemento__categoria__nombre__icontains=busqueda)
+                )
+            for ing in qs_ing:
+                elem_nom = ing.elemento.nombre if ing.elemento else (ing.descripcion or "Ingreso")
+                cat_nom = ing.elemento.categoria.nombre if (ing.elemento and ing.elemento.categoria) else "Ingresos"
+                cat_col = ing.elemento.categoria.color if (ing.elemento and ing.elemento.categoria) else "#3BB8DB"
+                total_ingresos += ing.monto
+                movimientos.append({
+                    "id": ing.id,
+                    "tipo": "INGRESO",
+                    "fecha": ing.fecha,
+                    "concepto": ing.descripcion or elem_nom,
+                    "notas": ing.notas,
+                    "elemento": elem_nom,
+                    "categoria": cat_nom,
+                    "categoria_color": cat_col,
+                    "monto": ing.monto,
+                    "medio_pago": "",
+                    "medio_pago_display": "Ingreso",
+                    "computa_en_total": True,
+                    "usuario": ing.usuario.get_short_name() if ing.usuario else "-",
+                    "es_positivo": True,
+                    "edit_url": reverse("finanzas:ingreso_update", kwargs={"pk": ing.id}),
+                    "delete_url": reverse("finanzas:ingreso_delete", kwargs={"pk": ing.id}),
+                })
+
+        if incluir_gastos:
+            qs_gas = Gasto.objects.filter(filtro_fecha).select_related("elemento__categoria", "usuario")
+            if categoria_id:
+                qs_gas = qs_gas.filter(elemento__categoria_id=categoria_id)
+            if elemento_id:
+                qs_gas = qs_gas.filter(elemento_id=elemento_id)
+            if medio_pago:
+                qs_gas = qs_gas.filter(medio_pago=medio_pago)
+            if busqueda:
+                qs_gas = qs_gas.filter(
+                    Q(concepto__icontains=busqueda)
+                    | Q(notas__icontains=busqueda)
+                    | Q(elemento__nombre__icontains=busqueda)
+                    | Q(elemento__categoria__nombre__icontains=busqueda)
+                )
+            for gas in qs_gas:
+                elem_nom = gas.elemento.nombre if gas.elemento else gas.concepto
+                cat_nom = gas.elemento.categoria.nombre if (gas.elemento and gas.elemento.categoria) else "Gastos"
+                cat_col = gas.elemento.categoria.color if (gas.elemento and gas.elemento.categoria) else "#015F78"
+                if gas.computa_en_total:
+                    total_gastos += gas.monto
+                else:
+                    total_gastos_tarjeta += gas.monto
+                movimientos.append({
+                    "id": gas.id,
+                    "tipo": "GASTO",
+                    "fecha": gas.fecha,
+                    "concepto": gas.concepto,
+                    "notas": gas.notas,
+                    "elemento": elem_nom,
+                    "categoria": cat_nom,
+                    "categoria_color": cat_col,
+                    "monto": gas.monto,
+                    "medio_pago": gas.medio_pago,
+                    "medio_pago_display": gas.get_medio_pago_display(),
+                    "computa_en_total": gas.computa_en_total,
+                    "usuario": gas.usuario.get_short_name() if gas.usuario else "-",
+                    "es_positivo": False,
+                    "edit_url": reverse("finanzas:gasto_update", kwargs={"pk": gas.id}),
+                    "delete_url": reverse("finanzas:gasto_delete", kwargs={"pk": gas.id}),
+                })
+
+        if incluir_transferencias:
+            qs_tr = TransferenciaAhorro.objects.filter(filtro_fecha).select_related("cuenta", "usuario")
+            if busqueda:
+                qs_tr = qs_tr.filter(
+                    Q(concepto__icontains=busqueda)
+                    | Q(notas__icontains=busqueda)
+                    | Q(cuenta__nombre__icontains=busqueda)
+                    | Q(cuenta__entidad__icontains=busqueda)
+                )
+            for tr in qs_tr:
+                total_transferencias_neto += tr.monto_con_signo
+                es_aportacion = tr.tipo == TransferenciaAhorro.Tipo.APORTACION
+                movimientos.append({
+                    "id": tr.id,
+                    "tipo": "TRANSFERENCIA",
+                    "subtipo_transferencia": tr.tipo,
+                    "fecha": tr.fecha,
+                    "concepto": tr.concepto or tr.get_tipo_display(),
+                    "notas": tr.notas,
+                    "elemento": tr.cuenta.entidad,
+                    "categoria": tr.cuenta.nombre,
+                    "categoria_color": tr.cuenta.color or "#10B981",
+                    "monto": tr.monto,
+                    "medio_pago": tr.tipo,
+                    "medio_pago_display": tr.get_tipo_display(),
+                    "computa_en_total": False,
+                    "usuario": tr.usuario.get_short_name() if tr.usuario else "-",
+                    "es_positivo": es_aportacion,
+                    "edit_url": reverse("finanzas:transferencia_update", kwargs={"pk": tr.id}),
+                    "delete_url": reverse("finanzas:transferencia_delete", kwargs={"pk": tr.id}),
+                })
+
+        movimientos.sort(key=lambda x: (x["fecha"], x["id"]), reverse=True)
+
+        return {
+            "movimientos": movimientos,
+            "num_resultados": len(movimientos),
+            "total_ingresos": total_ingresos,
+            "total_gastos": total_gastos,
+            "total_gastos_tarjeta": total_gastos_tarjeta,
+            "total_transferencias_neto": total_transferencias_neto,
+        }
+
+    @classmethod
+    def get_seguimiento_presupuestos(
+        cls,
+        anio: int,
+        mes: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        """Compara el gasto real por categoría frente a los presupuestos definidos para el ejercicio."""
+        presupuestos = list(
+            PresupuestoCategoria.objects.filter(anio=anio)
+            .select_related("categoria")
+            .order_by("categoria__nombre")
+        )
+        cero = Decimal("0.00")
+        if not presupuestos:
+            return {
+                "items": [],
+                "total_presupuestado": cero,
+                "total_gastado": cero,
+                "total_restante": cero,
+                "porcentaje_global": Decimal("0.0"),
+                "es_mensual": bool(mes),
+            }
+
+        inicio, fin, _, _ = cls.get_periodo_fechas(anio, mes)
+        cat_ids = [p.categoria_id for p in presupuestos]
+        gastos_por_cat = {
+            row["elemento__categoria_id"]: row["total"] or cero
+            for row in (
+                Gasto.objects.filter(
+                    fecha__gte=inicio,
+                    fecha__lt=fin,
+                    elemento__categoria_id__in=cat_ids,
+                )
+                .values("elemento__categoria_id")
+                .annotate(total=Sum("monto"))
+            )
+        }
+
+        items: List[Dict[str, Any]] = []
+        total_presupuestado = cero
+        total_gastado = cero
+        for p in presupuestos:
+            objetivo = p.importe_mensual if mes else p.importe_anual
+            gastado = gastos_por_cat.get(p.categoria_id, cero)
+            restante = (objetivo - gastado).quantize(Decimal("0.01"))
+            porcentaje = (
+                ((gastado / objetivo) * Decimal("100.00")).quantize(Decimal("0.1"))
+                if objetivo > cero
+                else Decimal("0.0")
+            )
+            porcentaje_barra = min(porcentaje, Decimal("100.0"))
+            if porcentaje > Decimal("100.0"):
+                estado = "excedido"
+            elif porcentaje >= Decimal("80.0"):
+                estado = "alerta"
+            else:
+                estado = "ok"
+
+            total_presupuestado += objetivo
+            total_gastado += gastado
+            items.append({
+                "presupuesto": p,
+                "categoria": p.categoria,
+                "objetivo": objetivo,
+                "gastado": gastado,
+                "restante": restante,
+                "porcentaje": porcentaje,
+                "porcentaje_barra": porcentaje_barra,
+                "estado": estado,
+            })
+
+        total_restante = (total_presupuestado - total_gastado).quantize(Decimal("0.01"))
+        porcentaje_global = (
+            ((total_gastado / total_presupuestado) * Decimal("100.00")).quantize(Decimal("0.1"))
+            if total_presupuestado > cero
+            else Decimal("0.0")
+        )
+        return {
+            "items": items,
+            "total_presupuestado": total_presupuestado,
+            "total_gastado": total_gastado,
+            "total_restante": total_restante,
+            "porcentaje_global": porcentaje_global,
+            "es_mensual": bool(mes),
+        }
+
+    @classmethod
+    def get_candidatos_precarga_fijos(cls, anio: int, mes: int) -> Dict[str, Any]:
+        """Lista elementos fijos activos pendientes de registrar en (anio, mes) con importe sugerido."""
+        inicio, fin, _, _ = cls.get_periodo_fechas(anio, mes)
+        ultimo_dia_mes = calendar.monthrange(anio, mes)[1]
+
+        elementos_fijos = list(
+            Elemento.objects.filter(es_fijo=True, finalizado=False)
+            .select_related("categoria")
+            .order_by("categoria__tipo", "categoria__nombre", "nombre")
+        )
+
+        ingresos_mes_ids = set(
+            Ingreso.objects.filter(fecha__gte=inicio, fecha__lt=fin)
+            .values_list("elemento_id", flat=True)
+            .distinct()
+        )
+        gastos_mes_ids = set(
+            Gasto.objects.filter(fecha__gte=inicio, fecha__lt=fin)
+            .values_list("elemento_id", flat=True)
+            .distinct()
+        )
+
+        pendientes: List[Dict[str, Any]] = []
+        ya_registrados: List[Dict[str, Any]] = []
+
+        for elem in elementos_fijos:
+            es_ingreso = elem.categoria.tipo == Categoria.Tipo.INGRESO
+            ya_existe = (elem.id in ingresos_mes_ids) if es_ingreso else (elem.id in gastos_mes_ids)
+            if ya_existe:
+                ya_registrados.append({"elemento": elem, "es_ingreso": es_ingreso})
+                continue
+
+            if es_ingreso:
+                ultimo = Ingreso.objects.filter(elemento=elem, fecha__lt=inicio).order_by("-fecha", "-id").first()
+                monto_sug = ultimo.monto if ultimo else Decimal("0.00")
+                dia_sug = min(ultimo.fecha.day, ultimo_dia_mes) if ultimo else 1
+                concepto_sug = f"{elem.nombre} ({mes:02d}/{anio})"
+                medio_sug = ""
+            else:
+                ultimo = Gasto.objects.filter(elemento=elem, fecha__lt=inicio).order_by("-fecha", "-id").first()
+                monto_sug = ultimo.monto if ultimo else Decimal("0.00")
+                dia_sug = min(ultimo.fecha.day, ultimo_dia_mes) if ultimo else 1
+                concepto_sug = f"Cuota {elem.nombre} ({mes:02d}/{anio})"
+                medio_sug = (
+                    ultimo.medio_pago
+                    if ultimo
+                    else (
+                        Gasto.MedioPago.LIQUIDACION_TARJETA
+                        if elem.categoria.es_categoria_tarjeta
+                        else (elem.medio_pago or Gasto.MedioPago.DOMICILIADO)
+                    )
+                )
+
+            pendientes.append({
+                "elemento": elem,
+                "es_ingreso": es_ingreso,
+                "monto_sugerido": monto_sug,
+                "fecha_sugerida": date(anio, mes, dia_sug),
+                "concepto_sugerido": concepto_sug,
+                "medio_pago_sugerido": medio_sug,
+                "preseleccionar": monto_sug > Decimal("0.00"),
+            })
+
+        return {
+            "pendientes": pendientes,
+            "ya_registrados": ya_registrados,
         }

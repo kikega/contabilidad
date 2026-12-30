@@ -5,6 +5,7 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
+from comunidad.forms import FILE_CLASSES
 from finanzas.forms import CHECKBOX_CLASSES, INPUT_CLASSES, SELECT_CLASSES, DATEPICKER_CLASSES, DATE_INPUT_FORMATS
 from seguros.models import HistorialRenovacionSeguro, Seguro
 
@@ -28,6 +29,7 @@ class SeguroForm(forms.ModelForm):
             "prima_actual",
             "prima_anterior",
             "activo",
+            "documento_poliza",
             "notas_negociacion",
         ]
         widgets = {
@@ -56,6 +58,9 @@ class SeguroForm(forms.ModelForm):
                 attrs={"class": INPUT_CLASSES, "placeholder": "0.00", "step": "0.01", "min": "0.00"}
             ),
             "activo": forms.CheckboxInput(attrs={"class": CHECKBOX_CLASSES}),
+            "documento_poliza": forms.ClearableFileInput(
+                attrs={"class": FILE_CLASSES, "accept": "application/pdf,.pdf"}
+            ),
             "notas_negociacion": forms.Textarea(
                 attrs={
                     "class": INPUT_CLASSES,
@@ -110,6 +115,7 @@ class PagoSeguroGastoForm(forms.Form):
         label=_("Importe (€)"),
         max_digits=10,
         decimal_places=2,
+        min_value=Decimal("0.01"),
         widget=forms.NumberInput(attrs={"class": INPUT_CLASSES, "placeholder": "0.00", "step": "0.01", "min": "0.01"}),
     )
     concepto = forms.CharField(

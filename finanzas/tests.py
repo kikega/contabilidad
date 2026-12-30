@@ -111,7 +111,9 @@ class FinanzasIntegrationTests(TestCase):
         cat_ing = Categoria.objects.create(nombre="Nóminas", tipo=Categoria.Tipo.INGRESO)
         elem_ing = Elemento.objects.create(categoria=cat_ing, nombre="Sueldo")
 
-        cat_tarjetas = Categoria.objects.create(nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO, color="#53EAFD")
+        cat_tarjetas = Categoria.objects.create(
+            nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO, color="#53EAFD", es_tarjeta=True
+        )
         elem_liq = Elemento.objects.create(
             categoria=cat_tarjetas,
             nombre="Liquidación Visa",
@@ -245,7 +247,7 @@ class FinanzasIntegrationTests(TestCase):
         cat_varios = Categoria.objects.create(nombre="Varios & Imprevistos", tipo=Categoria.Tipo.GASTO)
         cat_casa = Categoria.objects.create(nombre="Gastos Casa", tipo=Categoria.Tipo.GASTO)
         cat_auto = Categoria.objects.create(nombre="Coches & Movilidad", tipo=Categoria.Tipo.GASTO)
-        cat_tarjeta = Categoria.objects.create(nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO)
+        cat_tarjeta = Categoria.objects.create(nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO, es_tarjeta=True)
         cat_seguros = Categoria.objects.create(nombre="Seguros", tipo=Categoria.Tipo.GASTO)
 
         qs = FinanzasService.get_categorias_gasto_queryset()
@@ -586,7 +588,7 @@ class FinanzasIntegrationTests(TestCase):
         from datetime import date
 
         carlos = Usuario.objects.create_user(email="tarjeta@familia.com", password="password123")
-        cat_tarjeta = Categoria.objects.create(nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO)
+        cat_tarjeta = Categoria.objects.create(nombre="Tarjetas de Crédito", tipo=Categoria.Tipo.GASTO, es_tarjeta=True)
         elem_visa = Elemento.objects.create(categoria=cat_tarjeta, nombre="Tarjeta Visa Oro")
         Elemento.objects.create(categoria=cat_tarjeta, nombre="Tarjeta Mastercard")
 
@@ -752,7 +754,7 @@ class FinanzasIntegrationTests(TestCase):
         self.assertIsNotNone(reg)
         self.assertEqual(reg.saldo, Decimal("1500.50"))
 
-        # 2. Intentar guardar saldo negativo (debe ser rechazado y no actualizar el valor)
+        # 2. Intentar guardar saldo negativo (debe devolver 400 y no actualizar el valor)
         res2 = client.post(url, {
             "cuenta_id": cuenta.id,
             "anio": 2026,
@@ -760,9 +762,21 @@ class FinanzasIntegrationTests(TestCase):
             "saldo": "-350.00",
             "notas": "Saldo negativo no permitido",
         })
-        self.assertEqual(res2.status_code, 200)
+        self.assertEqual(res2.status_code, 400)
         reg.refresh_from_db()
         self.assertEqual(reg.saldo, Decimal("1500.50"))  # Permanece sin alterar
+
+        # 2b. Intentar guardar texto no numérico (debe devolver 400 y no alterar el valor)
+        res2b = client.post(url, {
+            "cuenta_id": cuenta.id,
+            "anio": 2026,
+            "mes": 3,
+            "saldo": "abc",
+            "notas": "No numérico",
+        })
+        self.assertEqual(res2b.status_code, 400)
+        reg.refresh_from_db()
+        self.assertEqual(reg.saldo, Decimal("1500.50"))
 
         # 3. Enviar string vacío (debe eliminar el registro)
         res3 = client.post(url, {
@@ -1244,6 +1258,286 @@ class AhorroRealYTransferenciasTests(TestCase):
 
         datos_anio = FinanzasService.get_datos_graficos_anuales(2026)
         self.assertEqual(datos_anio["distribucion"]["data"], [350.0])
+
+
+class FinanzasRegresionBugsYArquitecturaTests(TestCase):
+    """Tests de regresión para DeleteView.form_valid, ?tipo=, y Categoria.es_tarjeta."""
+
+    def setUp(self) -> None:
+        self.user = Usuario.objects.create_user(email="reg_fin@familia.com", password="password123")
+        self.client.force_login(self.user)
+
+    def test_categoria_delete_bloquea_borrado_si_tiene_elementos(self) -> None:
+        cat = Categoria.objects.create(nombre="Hogar Protegida", tipo=Categoria.Tipo.GASTO)
+        Elemento.objects.create(categoria=cat, nombre="Luz")
+
+        resp = self.client.post(reverse("finanzas:categoria_delete", args=[cat.id]), follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(Categoria.objects.filter(id=cat.id).exists())
+        self.assertContains(resp, "No se puede eliminar la categoría")
+
+    def test_elemento_delete_bloquea_borrado_si_tiene_apuntes(self) -> None:
+        cat = Categoria.objects.create(nombre="Hogar Elem", tipo=Categoria.Tipo.GASTO)
+        elem = Elemento.objects.create(categoria=cat, nombre="Agua")
+        Gasto.objects.create(
+            usuario=self.user,
+            elemento=elem,
+            concepto="Recibo agua",
+            monto=Decimal("40.00"),
+            fecha=timezone.localdate(),
+        )
+
+        resp = self.client.post(reverse("finanzas:elemento_delete", args=[elem.id]), follow=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(Elemento.objects.filter(id=elem.id).exists())
+        self.assertContains(resp, "No se puede eliminar el elemento")
+
+    def test_ingreso_y_gasto_delete_htmx_devuelven_204_y_hx_refresh(self) -> None:
+        cat_ing = Categoria.objects.create(nombre="Ing HTMX", tipo=Categoria.Tipo.INGRESO)
+        elem_ing = Elemento.objects.create(categoria=cat_ing, nombre="Nómina")
+        ing = Ingreso.objects.create(
+            usuario=self.user, elemento=elem_ing, monto=Decimal("1000.00"), fecha=timezone.localdate()
+        )
+
+        resp_ing = self.client.post(
+            reverse("finanzas:ingreso_delete", args=[ing.id]),
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp_ing.status_code, 204)
+        self.assertEqual(resp_ing.headers.get("HX-Refresh"), "true")
+        self.assertFalse(Ingreso.objects.filter(id=ing.id).exists())
+
+        cat_gas = Categoria.objects.create(nombre="Gas HTMX", tipo=Categoria.Tipo.GASTO)
+        elem_gas = Elemento.objects.create(categoria=cat_gas, nombre="Café")
+        gas = Gasto.objects.create(
+            usuario=self.user,
+            elemento=elem_gas,
+            concepto="Café",
+            monto=Decimal("2.50"),
+            fecha=timezone.localdate(),
+        )
+
+        resp_gas = self.client.post(
+            reverse("finanzas:gasto_delete", args=[gas.id]),
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(resp_gas.status_code, 204)
+        self.assertEqual(resp_gas.headers.get("HX-Refresh"), "true")
+        self.assertFalse(Gasto.objects.filter(id=gas.id).exists())
+
+    def test_categoria_create_preselecciona_tipo_desde_query_param(self) -> None:
+        resp_ing = self.client.get(reverse("finanzas:categoria_create"), {"tipo": Categoria.Tipo.INGRESO})
+        self.assertEqual(resp_ing.status_code, 200)
+        self.assertEqual(resp_ing.context["form"].initial.get("tipo"), Categoria.Tipo.INGRESO)
+
+        resp_gas = self.client.get(reverse("finanzas:categoria_create"), {"tipo": Categoria.Tipo.GASTO})
+        self.assertEqual(resp_gas.context["form"].initial.get("tipo"), Categoria.Tipo.GASTO)
+
+    def test_categoria_es_tarjeta_renombrada_mantiene_prioridad_y_liquidacion(self) -> None:
+        from datetime import date
+
+        cat_casa = Categoria.objects.create(nombre="Gastos Casa", tipo=Categoria.Tipo.GASTO)
+        cat_visa = Categoria.objects.create(
+            nombre="Visa / Mastercard", tipo=Categoria.Tipo.GASTO, es_tarjeta=True
+        )
+        elem_visa = Elemento.objects.create(categoria=cat_visa, nombre="Visa Oro")
+
+        orden = [c.nombre for c in FinanzasService.get_categorias_gasto_queryset()]
+        self.assertEqual(orden[0], "Visa / Mastercard")
+        self.assertEqual(orden[1], "Gastos Casa")
+
+        resp = self.client.post(
+            reverse("finanzas:gasto_create"),
+            {
+                "categoria": cat_visa.id,
+                "elemento": elem_visa.id,
+                "monto": "420.00",
+                "fecha": date(2026, 4, 1).isoformat(),
+                "concepto": "",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        gasto = Gasto.objects.get(elemento=elem_visa)
+        self.assertEqual(gasto.medio_pago, Gasto.MedioPago.LIQUIDACION_TARJETA)
+        self.assertEqual(gasto.concepto, "Liquidación Visa / Mastercard (03/2026)")
+
+
+class FinanzasBloque4Y5Tests(TestCase):
+    """Pruebas para Movimientos, Precarga Fijos, Presupuestos, Alertas, Ahorros y Exportación CSV."""
+
+    def setUp(self) -> None:
+        self.user = Usuario.objects.create_user(email="b45@familia.com", password="password123")
+        self.client.force_login(self.user)
+        self.cat_ing = Categoria.objects.create(nombre="Ingresos", tipo=Categoria.Tipo.INGRESO)
+        self.elem_ing = Elemento.objects.create(categoria=self.cat_ing, nombre="Nómina", es_fijo=True)
+        self.cat_casa = Categoria.objects.create(nombre="Gastos Casa", tipo=Categoria.Tipo.GASTO, color="#015F78")
+        self.elem_luz = Elemento.objects.create(categoria=self.cat_casa, nombre="Luz", es_fijo=True)
+        self.elem_agua = Elemento.objects.create(categoria=self.cat_casa, nombre="Agua", es_fijo=False)
+
+    def test_movimientos_globales_filtros_y_export_csv_sanitizado(self) -> None:
+        from datetime import date
+
+        cuenta = CuentaAhorro.objects.create(usuario=self.user, nombre="Reserva", entidad="ING")
+        Ingreso.objects.create(usuario=self.user, elemento=self.elem_ing, monto=Decimal("2000.00"), fecha=date(2026, 2, 1), descripcion="Nómina Feb")
+        Gasto.objects.create(
+            usuario=self.user,
+            elemento=self.elem_luz,
+            concepto="=SUM(A1:A2) Factura",
+            monto=Decimal("90.00"),
+            fecha=date(2026, 2, 5),
+            medio_pago=Gasto.MedioPago.DOMICILIADO,
+        )
+        TransferenciaAhorro.objects.create(
+            usuario=self.user,
+            cuenta=cuenta,
+            tipo=TransferenciaAhorro.Tipo.APORTACION,
+            monto=Decimal("300.00"),
+            fecha=date(2026, 2, 10),
+            concepto="Ahorro mensual",
+        )
+
+        # Vista Movimientos con todos los tipos
+        resp = self.client.get(reverse("finanzas:movimientos"), {"anio": "2026"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["resumen_movimientos"]["num_resultados"], 3)
+
+        # Filtro solo transferencias vía HTMX
+        resp_tr = self.client.get(
+            reverse("finanzas:tabla_transacciones_htmx"),
+            {"anio": "2026", "tipo": "TRANSFERENCIA"},
+        )
+        self.assertEqual(resp_tr.status_code, 200)
+        self.assertContains(resp_tr, "Ahorro mensual")
+        self.assertNotContains(resp_tr, "Nómina Feb")
+
+        # Exportación CSV sanitiza fórmulas peligrosas y usa BOM + ';'
+        resp_csv = self.client.get(reverse("finanzas:movimientos_exportar_csv"), {"anio": "2026"})
+        self.assertEqual(resp_csv.status_code, 200)
+        self.assertTrue(resp_csv["Content-Type"].startswith("text/csv"))
+        contenido = resp_csv.content.decode("utf-8")
+        self.assertTrue(contenido.startswith("\ufeff"))
+        self.assertIn("'=SUM(A1:A2) Factura", contenido)
+
+        # Exportación CSV de cuentas anual
+        resp_cuentas_csv = self.client.get(reverse("finanzas:cuentas_exportar_csv"), {"anio": "2026"})
+        self.assertEqual(resp_cuentas_csv.status_code, 200)
+        self.assertIn("TOTAL INGRESOS", resp_cuentas_csv.content.decode("utf-8"))
+
+    def test_precargar_fijos_crea_en_lote_y_evita_duplicados(self) -> None:
+        from datetime import date
+
+        Ingreso.objects.create(usuario=self.user, elemento=self.elem_ing, monto=Decimal("2500.00"), fecha=date(2026, 1, 5))
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_luz, concepto="Luz Ene", monto=Decimal("85.00"), fecha=date(2026, 1, 10))
+
+        url = reverse("finanzas:precargar_fijos")
+        resp_get = self.client.get(url, {"anio": 2026, "mes": 2})
+        self.assertEqual(resp_get.status_code, 200)
+        self.assertEqual(len(resp_get.context["pendientes"]), 2)
+
+        resp_post = self.client.post(
+            url,
+            {
+                "anio": "2026",
+                "mes": "2",
+                "elemento_ids": [str(self.elem_ing.id), str(self.elem_luz.id)],
+                f"monto_{self.elem_ing.id}": "2500.00",
+                f"fecha_{self.elem_ing.id}": "05/02/2026",
+                f"concepto_{self.elem_ing.id}": "Nómina (02/2026)",
+                f"monto_{self.elem_luz.id}": "88.50",
+                f"fecha_{self.elem_luz.id}": "10/02/2026",
+                f"concepto_{self.elem_luz.id}": "Cuota Luz (02/2026)",
+                f"medio_pago_{self.elem_luz.id}": Gasto.MedioPago.DOMICILIADO,
+            },
+        )
+        self.assertEqual(resp_post.status_code, 302)
+        self.assertTrue(Ingreso.objects.filter(elemento=self.elem_ing, fecha=date(2026, 2, 5)).exists())
+        self.assertTrue(Gasto.objects.filter(elemento=self.elem_luz, fecha=date(2026, 2, 10), monto=Decimal("88.50")).exists())
+
+        # Reenviar en el mismo mes no duplica
+        self.client.post(
+            url,
+            {
+                "anio": "2026",
+                "mes": "2",
+                "elemento_ids": [str(self.elem_luz.id)],
+                f"monto_{self.elem_luz.id}": "88.50",
+                f"fecha_{self.elem_luz.id}": "10/02/2026",
+                f"concepto_{self.elem_luz.id}": "Duplicado",
+            },
+        )
+        self.assertEqual(Gasto.objects.filter(elemento=self.elem_luz, fecha__year=2026, fecha__month=2).count(), 1)
+
+    def test_presupuestos_crud_seguimiento_y_copiar_anio(self) -> None:
+        from datetime import date
+        from finanzas.models import PresupuestoCategoria
+
+        resp = self.client.post(
+            reverse("finanzas:presupuestos"),
+            {
+                "categoria": self.cat_casa.id,
+                "anio": 2026,
+                "importe_mensual": "100.00",
+                "notas": "Límite casa",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        pres = PresupuestoCategoria.objects.get(categoria=self.cat_casa, anio=2026)
+
+        Gasto.objects.create(usuario=self.user, elemento=self.elem_luz, concepto="Luz", monto=Decimal("120.00"), fecha=date(2026, 3, 10))
+        seg = FinanzasService.get_seguimiento_presupuestos(2026, mes=3)
+        self.assertEqual(len(seg["items"]), 1)
+        self.assertEqual(seg["items"][0]["estado"], "excedido")
+        self.assertEqual(seg["items"][0]["restante"], Decimal("-20.00"))
+
+        # Copiar de 2026 a 2027
+        resp_copy = self.client.post(reverse("finanzas:presupuesto_copiar_anio"), {"anio": 2027})
+        self.assertEqual(resp_copy.status_code, 302)
+        self.assertTrue(PresupuestoCategoria.objects.filter(categoria=self.cat_casa, anio=2027).exists())
+
+        # Eliminar presupuesto
+        resp_del = self.client.post(reverse("finanzas:presupuesto_delete", args=[pres.id]))
+        self.assertEqual(resp_del.status_code, 302)
+        self.assertFalse(PresupuestoCategoria.objects.filter(id=pres.id).exists())
+
+    def test_ahorros_meta_progreso_y_reactivar_cuenta_inactiva(self) -> None:
+        activa = CuentaAhorro.objects.create(
+            usuario=self.user, nombre="Meta Viaje", entidad="ING", objetivo_monto=Decimal("2000.00"), activo=True
+        )
+        inactiva = CuentaAhorro.objects.create(
+            usuario=self.user, nombre="Cuenta Antigua", entidad="BBVA", activo=False
+        )
+        RegistroSaldoMensual.objects.create(cuenta=activa, anio=2026, mes=1, saldo=Decimal("1000.00"))
+
+        resumen = FinanzasService.get_resumen_ahorros_anual(2026)
+        self.assertEqual(resumen["filas_cuentas"][0]["porcentaje_meta"], Decimal("50.0"))
+        self.assertEqual(resumen["matriz_por_mes"][0]["cuentas"][0]["cuenta_nombre"], "Meta Viaje")
+
+        resp = self.client.get(reverse("finanzas:ahorros"), {"anio": 2026})
+        self.assertContains(resp, "Cuenta Antigua")
+
+        resp_react = self.client.post(reverse("finanzas:cuenta_ahorro_reactivar", args=[inactiva.id]))
+        self.assertEqual(resp_react.status_code, 302)
+        inactiva.refresh_from_db()
+        self.assertTrue(inactiva.activo)
+
+    def test_alertas_globales_en_dashboard(self) -> None:
+        from datetime import timedelta
+        from contabilidad.alertas import AlertasService
+
+        Seguro.objects.create(
+            usuario=self.user,
+            ramo=Seguro.Ramo.HOGAR,
+            compania="Mapfre",
+            numero_poliza="AL-1",
+            bien_asegurado="Casa",
+            fecha_vencimiento=timezone.localdate() - timedelta(days=2),
+            prima_actual=Decimal("300.00"),
+            activo=True,
+        )
+        alertas = AlertasService.obtener_alertas()
+        self.assertGreaterEqual(alertas["urgentes"], 1)
+        resp = self.client.get(reverse("finanzas:dashboard"))
+        self.assertContains(resp, "Avisos y Pendientes")
 
 
 

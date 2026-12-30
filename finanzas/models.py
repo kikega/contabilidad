@@ -54,6 +54,12 @@ class Categoria(models.Model):
         validators=[COLOR_HEX_VALIDATOR],
         help_text=_("Color representativo para gráficas y etiquetas (ej: #3BB8DB)."),
     )
+    es_tarjeta = models.BooleanField(
+        _("es categoría de tarjetas"),
+        default=False,
+        db_index=True,
+        help_text=_("Marca si esta categoría agrupa liquidaciones mensuales de tarjetas de crédito."),
+    )
     descripcion = models.TextField(_("descripción"), blank=True)
     creado_en = models.DateTimeField(_("creado en"), auto_now_add=True)
     actualizado_en = models.DateTimeField(_("actualizado en"), auto_now=True)
@@ -68,6 +74,11 @@ class Categoria(models.Model):
                 name="unique_nombre_tipo_categoria",
             )
         ]
+
+    @property
+    def es_categoria_tarjeta(self) -> bool:
+        """Indica si la categoría agrupa liquidaciones mensuales de tarjetas de crédito."""
+        return self.es_tarjeta or self.tipo == self.Tipo.ESPECIAL_TARJETA
 
     def __str__(self) -> str:
         return f"{self.nombre} ({self.get_tipo_display()})"
@@ -224,7 +235,7 @@ class Gasto(models.Model):
         blank=True,
         related_name="gastos",
         verbose_name=_("elemento / subcategoría"),
-        limit_choices_to={"categoria__tipo": Categoria.Tipo.GASTO},
+        limit_choices_to={"categoria__tipo__in": [Categoria.Tipo.GASTO, Categoria.Tipo.ESPECIAL_TARJETA]},
     )
     concepto = models.CharField(_("concepto del apunte"), max_length=255)
     monto = models.DecimalField(
@@ -460,4 +471,45 @@ class TransferenciaAhorro(models.Model):
     def __str__(self) -> str:
         signo = "+" if self.tipo == self.Tipo.APORTACION else "-"
         return f"{self.get_tipo_display()} - {self.cuenta.nombre}: {signo}{self.monto}€ ({self.fecha})"
+
+
+class PresupuestoCategoria(models.Model):
+    """Presupuesto mensual objetivo por categoría de gasto para un ejercicio anual."""
+
+    categoria = models.ForeignKey(
+        Categoria,
+        on_delete=models.CASCADE,
+        related_name="presupuestos",
+        verbose_name=_("categoría"),
+        limit_choices_to={"tipo__in": [Categoria.Tipo.GASTO, Categoria.Tipo.ESPECIAL_TARJETA]},
+    )
+    anio = models.PositiveIntegerField(_("año / ejercicio"), db_index=True)
+    importe_mensual = models.DecimalField(
+        _("presupuesto mensual (€)"),
+        max_digits=12,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
+    notas = models.CharField(_("observaciones"), max_length=255, blank=True)
+    creado_en = models.DateTimeField(_("creado en"), auto_now_add=True)
+    actualizado_en = models.DateTimeField(_("actualizado en"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("presupuesto por categoría")
+        verbose_name_plural = _("presupuestos por categoría")
+        ordering = ["-anio", "categoria__nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["categoria", "anio"],
+                name="unique_presupuesto_categoria_anio",
+            )
+        ]
+
+    @property
+    def importe_anual(self) -> Decimal:
+        """Equivalente anual del presupuesto mensual (x12)."""
+        return (self.importe_mensual * Decimal("12")).quantize(Decimal("0.01"))
+
+    def __str__(self) -> str:
+        return f"{self.categoria.nombre} ({self.anio}): {self.importe_mensual} €/mes"
 

@@ -235,4 +235,213 @@ class SegurosModelsTests(TestCase):
         self.assertTrue(pago_form.is_valid(), pago_form.errors)
         self.assertEqual(pago_form.cleaned_data["fecha"], date(2026, 2, 10))
 
+    def test_pago_seguro_form_rechaza_importe_no_positivo(self) -> None:
+        from seguros.forms import PagoSeguroGastoForm
+
+        for monto_invalido in ("0.00", "-10.00"):
+            form = PagoSeguroGastoForm(data={"fecha": "10/02/2026", "monto": monto_invalido})
+            self.assertFalse(form.is_valid())
+            self.assertIn("monto", form.errors)
+
+    def test_sync_elemento_desambigua_polizas_con_mismo_nombre_base(self) -> None:
+        """Dos pólizas con igual compañía y bien asegurado deben desambiguarse sin AttributeError."""
+        s1 = Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.COCHE,
+            compania="Mapfre",
+            numero_poliza="POL-A",
+            bien_asegurado="Seat León",
+            fecha_vencimiento=self.fecha_hoy + timedelta(days=90),
+            prima_actual=Decimal("400.00"),
+        )
+        s2 = Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.COCHE,
+            compania="Mapfre",
+            numero_poliza="POL-B",
+            bien_asegurado="Seat León",
+            fecha_vencimiento=self.fecha_hoy + timedelta(days=90),
+            prima_actual=Decimal("420.00"),
+        )
+        self.assertNotEqual(s1.elemento_id, s2.elemento_id)
+        self.assertEqual(s2.elemento.nombre, "Mapfre - Seat León (POL-B)")
+
+    def test_kpis_anualizan_periodicidad_y_listado_muestra_badge_vencido(self) -> None:
+        from django.test import Client
+        from django.urls import reverse
+        from seguros.services import SeguroService
+
+        Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.SALUD,
+            compania="Adeslas",
+            numero_poliza="ADE-M",
+            bien_asegurado="Salud Mensual",
+            periodicidad=Seguro.Periodicidad.MENSUAL,
+            fecha_vencimiento=self.fecha_hoy + timedelta(days=120),
+            prima_actual=Decimal("100.00"),
+            activo=True,
+        )
+        Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.HOGAR,
+            compania="Allianz",
+            numero_poliza="ALZ-V",
+            bien_asegurado="Piso Vencido",
+            periodicidad=Seguro.Periodicidad.SEMESTRAL,
+            fecha_vencimiento=self.fecha_hoy - timedelta(days=5),
+            prima_actual=Decimal("150.00"),
+            activo=True,
+        )
+
+        kpis = SeguroService.get_kpis_seguros(Seguro.objects.all())
+        # 100 * 12 + 150 * 2 = 1500.00
+        self.assertEqual(kpis["coste_total_anual"], Decimal("1500.00"))
+        self.assertEqual(kpis["vencidos_count"], 1)
+
+        client = Client()
+        client.force_login(self.usuario)
+        resp = client.get(reverse("seguros:seguro_list"))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Vencido hace 5 días")
+        self.assertNotContains(resp, "Vigente (-5d)")
+
+    def test_seguro_delete_limpia_elemento_huerfano_y_conserva_con_gastos(self) -> None:
+        from django.test import Client
+        from django.urls import reverse
+        from finanzas.models import Elemento, Gasto
+
+        client = Client()
+        client.force_login(self.usuario)
+
+        # 1. Sin gastos -> borra el elemento huérfano
+        s_sin = Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.VIDA,
+            compania="Zurich",
+            numero_poliza="ZUR-1",
+            bien_asegurado="Vida Sin Gastos",
+            fecha_vencimiento=self.fecha_hoy + timedelta(days=60),
+            prima_actual=Decimal("200.00"),
+        )
+        elem_sin_id = s_sin.elemento_id
+        resp1 = client.post(reverse("seguros:seguro_delete", args=[s_sin.id]))
+        self.assertEqual(resp1.status_code, 302)
+        self.assertFalse(Seguro.objects.filter(id=s_sin.id).exists())
+        self.assertFalse(Elemento.objects.filter(id=elem_sin_id).exists())
+
+        # 2. Con gastos -> conserva el elemento
+        s_con = Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.HOGAR,
+            compania="Zurich",
+            numero_poliza="ZUR-2",
+            bien_asegurado="Hogar Con Gastos",
+            fecha_vencimiento=self.fecha_hoy + timedelta(days=60),
+            prima_actual=Decimal("300.00"),
+        )
+        elem_con_id = s_con.elemento_id
+        Gasto.objects.create(
+            usuario=self.usuario,
+            elemento=s_con.elemento,
+            concepto="Recibo",
+            monto=Decimal("300.00"),
+            fecha=self.fecha_hoy,
+        )
+        resp2 = client.post(reverse("seguros:seguro_delete", args=[s_con.id]))
+        self.assertEqual(resp2.status_code, 302)
+        self.assertFalse(Seguro.objects.filter(id=s_con.id).exists())
+        self.assertTrue(Elemento.objects.filter(id=elem_con_id).exists())
+
+    def test_historial_renovacion_duplicado_no_lanza_500(self) -> None:
+        from django.test import Client
+        from django.urls import reverse
+
+        seguro = Seguro.objects.create(
+            usuario=self.usuario,
+            ramo=Seguro.Ramo.COCHE,
+            compania="Mutua",
+            numero_poliza="MUT-1",
+            bien_asegurado="Golf",
+            fecha_vencimiento=self.fecha_hoy + timedelta(days=40),
+            prima_actual=Decimal("450.00"),
+        )
+        HistorialRenovacionSeguro.objects.create(
+            seguro=seguro,
+            ejercicio_anio=2025,
+            prima_pagada=Decimal("430.00"),
+            fecha_renovacion=self.fecha_hoy - timedelta(days=300),
+        )
+
+        client = Client()
+        client.force_login(self.usuario)
+        resp = client.post(
+            reverse("seguros:historial_create", args=[seguro.id]),
+            {
+                "ejercicio_anio": 2025,
+                "prima_pagada": "440.00",
+                "fecha_renovacion": "01/01/2025",
+                "notas": "Duplicado",
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Ya existe un registro histórico para el ejercicio 2025")
+        self.assertEqual(HistorialRenovacionSeguro.objects.filter(seguro=seguro, ejercicio_anio=2025).count(), 1)
+
+    def test_seguros_filtros_pdf_protegido_evolucion_y_csv(self) -> None:
+        import shutil
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import Client, override_settings
+        from django.urls import reverse
+
+        media_tmp = tempfile.mkdtemp()
+        pdf_valido = SimpleUploadedFile("poliza.pdf", b"%PDF-1.4\n%%EOF", content_type="application/pdf")
+        try:
+            with override_settings(MEDIA_ROOT=media_tmp):
+                seguro = Seguro.objects.create(
+                    usuario=self.usuario,
+                    ramo=Seguro.Ramo.HOGAR,
+                    compania="Allianz",
+                    numero_poliza="ALZ-PDF-1",
+                    bien_asegurado="Piso Centro",
+                    fecha_vencimiento=self.fecha_hoy + timedelta(days=90),
+                    prima_actual=Decimal("310.00"),
+                    documento_poliza=pdf_valido,
+                )
+                client = Client()
+                url_doc = reverse("seguros:seguro_documento", args=[seguro.pk])
+                # Anónimo -> redirect login
+                self.assertEqual(client.get(url_doc).status_code, 302)
+
+                client.force_login(self.usuario)
+                resp_doc = client.get(url_doc)
+                self.assertEqual(resp_doc.status_code, 200)
+                self.assertEqual(resp_doc["Content-Type"], "application/pdf")
+                self.assertEqual(resp_doc["Cache-Control"], "private, no-store")
+                self.assertEqual(resp_doc["X-Content-Type-Options"], "nosniff")
+
+                # Filtro por búsqueda q
+                resp_list = client.get(reverse("seguros:seguro_list"), {"q": "Centro"})
+                self.assertContains(resp_list, "Piso Centro")
+
+                # Detalle incluye datos de evolución
+                resp_detail = client.get(reverse("seguros:seguro_detail", args=[seguro.pk]))
+                self.assertIn("evolucion_primas_chart", resp_detail.context)
+
+                # Exportar CSV
+                resp_csv = client.get(reverse("seguros:seguro_exportar_csv"))
+                self.assertEqual(resp_csv.status_code, 200)
+                self.assertIn("ALZ-PDF-1", resp_csv.content.decode("utf-8"))
+
+                # Borrar póliza elimina PDF tras commit
+                storage, nombre = seguro.documento_poliza.storage, seguro.documento_poliza.name
+                self.assertTrue(storage.exists(nombre))
+                with self.captureOnCommitCallbacks(execute=True):
+                    client.post(reverse("seguros:seguro_delete", args=[seguro.pk]))
+                self.assertFalse(storage.exists(nombre))
+        finally:
+            shutil.rmtree(media_tmp, ignore_errors=True)
+
 

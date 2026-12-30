@@ -1,14 +1,19 @@
 """Vistas de autenticación y gestión de sesiones con protección de fuerza bruta."""
 
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView as BaseLoginView
-from django.contrib.auth.views import LogoutView
+from django.contrib.auth.views import LogoutView, PasswordChangeView
 from django.core.cache import cache
 from django.forms import Form
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse_lazy
+from django.views.generic import UpdateView
 
-from usuarios.forms import LoginForm
+from usuarios.forms import CustomPasswordChangeForm, LoginForm, PerfilForm
+from usuarios.models import Usuario
 
 
 MAX_LOGIN_ATTEMPTS = 5
@@ -16,10 +21,11 @@ LOGIN_LOCKOUT_TIMEOUT = 300  # 5 minutos en segundos
 
 
 def _get_client_ip(request: HttpRequest) -> str:
-    """Obtiene la dirección IP real del cliente considerando proxies y balanceadores."""
-    x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
-    if x_forwarded_for:
-        return x_forwarded_for.split(",")[0].strip()
+    """Obtiene la IP del cliente; solo confía en X-Forwarded-For si TRUST_X_FORWARDED_FOR=True."""
+    if getattr(settings, "TRUST_X_FORWARDED_FOR", False):
+        x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
+        if x_forwarded_for:
+            return x_forwarded_for.split(",")[0].strip()
     return request.META.get("REMOTE_ADDR", "127.0.0.1")
 
 
@@ -40,9 +46,6 @@ class CustomLoginView(BaseLoginView):
     template_name = "usuarios/login.html"
     redirect_authenticated_user = True
 
-    def get_success_url(self) -> str:
-        return reverse_lazy("finanzas:dashboard")
-
     def _is_rate_limited(self, request: HttpRequest, email: Optional[str] = None) -> bool:
         """Comprueba si la IP o la cuenta han superado el número máximo de intentos permitidos."""
         keys = _get_rate_limit_keys(request, email)
@@ -61,7 +64,9 @@ class CustomLoginView(BaseLoginView):
                 "Demasiados intentos fallidos de inicio de sesión. "
                 "Por motivos de seguridad, tu acceso ha sido bloqueado temporalmente durante 5 minutos.",
             )
-            return self.form_invalid(form)
+            response = self.render_to_response(self.get_context_data(form=form), status=429)
+            response["Retry-After"] = str(LOGIN_LOCKOUT_TIMEOUT)
+            return response
 
         return super().post(request, *args, **kwargs)
 
@@ -86,4 +91,43 @@ class CustomLoginView(BaseLoginView):
 
 class CustomLogoutView(LogoutView):
     """Cierre de sesión seguro: únicamente acepta POST (evita logout CSRF)."""
+
+
+class PerfilUpdateView(LoginRequiredMixin, UpdateView):
+    """Edición de los datos básicos del usuario autenticado."""
+
+    model = Usuario
+    form_class = PerfilForm
+    template_name = "usuarios/perfil.html"
+    success_url = reverse_lazy("usuarios:perfil")
+
+    def get_object(self, queryset: Any = None) -> Usuario:
+        return self.request.user
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context.setdefault("password_form", CustomPasswordChangeForm(self.request.user))
+        return context
+
+    def form_valid(self, form: PerfilForm) -> HttpResponse:
+        messages.success(self.request, "Perfil actualizado correctamente.")
+        return super().form_valid(form)
+
+
+class CustomPasswordChangeView(LoginRequiredMixin, PasswordChangeView):
+    """Cambio de contraseña manteniendo la sesión iniciada."""
+
+    form_class = CustomPasswordChangeForm
+    template_name = "usuarios/perfil.html"
+    success_url = reverse_lazy("usuarios:perfil")
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        context["password_form"] = context["form"]
+        context["form"] = PerfilForm(instance=self.request.user)
+        return context
+
+    def form_valid(self, form: CustomPasswordChangeForm) -> HttpResponse:
+        messages.success(self.request, "Contraseña actualizada correctamente.")
+        return super().form_valid(form)
 

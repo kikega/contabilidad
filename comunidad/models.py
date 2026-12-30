@@ -13,6 +13,7 @@ from django.conf import settings
 from django.core.validators import FileExtensionValidator
 from django.db import models
 from django.utils import timezone
+from django.utils.text import get_valid_filename
 from django.utils.translation import gettext_lazy as _
 
 from comunidad.validators import validar_importe_no_cero, validar_pdf
@@ -21,13 +22,15 @@ from comunidad.validators import validar_importe_no_cero, validar_pdf
 def ruta_justificante(instance: "ReciboComunidad", filename: str) -> str:
     """Ruta de almacenamiento de justificantes: comunidad/recibos/<año>/<nombre>.pdf"""
     anio = instance.ejercicio or timezone.localdate().year
-    return f"comunidad/recibos/{anio}/{Path(filename).name}"
+    nombre = get_valid_filename(Path(filename).name) or "justificante.pdf"
+    return f"comunidad/recibos/{anio}/{nombre}"
 
 
 def ruta_acta(instance: "ActaComunidad", filename: str) -> str:
     """Ruta de almacenamiento de actas: comunidad/actas/<año>/<nombre>.pdf"""
     anio = instance.fecha_reunion.year if instance.fecha_reunion else timezone.localdate().year
-    return f"comunidad/actas/{anio}/{Path(filename).name}"
+    nombre = get_valid_filename(Path(filename).name) or "acta.pdf"
+    return f"comunidad/actas/{anio}/{nombre}"
 
 
 class ReciboComunidad(models.Model):
@@ -99,6 +102,14 @@ class ReciboComunidad(models.Model):
         upload_to=ruta_justificante,
         blank=True,
         validators=[FileExtensionValidator(["pdf"]), validar_pdf],
+    )
+    gasto_vinculado = models.OneToOneField(
+        "finanzas.Gasto",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recibo_comunidad",
+        verbose_name=_("gasto contabilizado en Finanzas"),
     )
     observaciones = models.TextField(_("observaciones"), blank=True)
     creado_en = models.DateTimeField(_("creado en"), auto_now_add=True)

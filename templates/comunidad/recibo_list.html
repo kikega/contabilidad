@@ -71,7 +71,7 @@
   </div>
 
   <!-- Filtros -->
-  <form method="GET" class="flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+  <form method="GET" class="no-print flex flex-wrap items-end gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
     <div>
       <label for="f-ejercicio" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Ejercicio</label>
       <select id="f-ejercicio" name="ejercicio" onchange="this.form.submit()" class="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
@@ -98,7 +98,17 @@
         <option value="pendiente" {% if estado_actual == "pendiente" %}selected{% endif %}>Pendientes</option>
       </select>
     </div>
-    <noscript><button type="submit" class="px-3 py-1.5 rounded-lg text-sm bg-cyan-600 text-white">Filtrar</button></noscript>
+    <div class="flex-1 min-w-[180px]">
+      <label for="f-q" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Buscar</label>
+      <input id="f-q" type="search" name="q" value="{{ q_actual }}" placeholder="Concepto u observaciones..." class="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+    </div>
+    <button type="submit" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-cyan-600 hover:bg-cyan-700 text-white cursor-pointer">Filtrar</button>
+    {% if q_actual or tipo_actual or estado_actual %}
+    <a href="{% url 'comunidad:recibo_list' %}" class="text-xs font-semibold text-slate-500 hover:text-cyan-600 py-1.5">Limpiar</a>
+    {% endif %}
+    <a href="{% url 'comunidad:recibo_exportar_csv' %}{% if querystring_sin_page %}?{{ querystring_sin_page }}{% endif %}" class="ml-auto inline-flex items-center px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700">
+      <i data-lucide="download" class="w-3.5 h-3.5 mr-1 text-cyan-500"></i> CSV
+    </a>
   </form>
 
   <!-- Tabla de recibos -->
@@ -161,12 +171,36 @@
               {% endif %}
             </td>
 
-            <td class="px-6 py-4 whitespace-nowrap text-right space-x-1">
-              <a href="{% url 'comunidad:recibo_update' recibo.pk %}" title="Editar" aria-label="Editar recibo {{ recibo.concepto }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
+            <td class="px-6 py-4 whitespace-nowrap text-right space-x-1 no-print">
+              {% if not recibo.pagado %}
+              <button
+                type="button"
+                onclick="abrirModalMarcarPagado('{% url 'comunidad:recibo_marcar_pagado' recibo.pk %}', '{{ recibo.concepto|escapejs }}')"
+                title="Marcar como pagado"
+                aria-label="Marcar como pagado {{ recibo.concepto }}"
+                class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 inline-block transition-colors cursor-pointer"
+              >
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+              </button>
+              {% elif recibo.gasto_vinculado_id %}
+              <a href="{% url 'finanzas:gasto_update' recibo.gasto_vinculado_id %}?next={{ current_url|urlencode }}" title="Contabilizado en Finanzas (ver gasto)" class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:underline mr-1">
+                Finanzas
+              </a>
+              {% elif recibo.importe > 0 %}
+              <form method="POST" action="{% url 'comunidad:recibo_contabilizar' recibo.pk %}" class="inline-block" data-confirm="¿Contabilizar este recibo ({{ recibo.importe|floatformat:2 }} €) como gasto en Finanzas?">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ current_url }}">
+                <button type="submit" title="Contabilizar en Finanzas" aria-label="Contabilizar {{ recibo.concepto }} en Finanzas" class="p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors cursor-pointer">
+                  <i data-lucide="book-plus" class="w-3.5 h-3.5"></i>
+                </button>
+              </form>
+              {% endif %}
+              <a href="{% url 'comunidad:recibo_update' recibo.pk %}?next={{ current_url|urlencode }}" title="Editar" aria-label="Editar recibo {{ recibo.concepto }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
-              <form method="POST" action="{% url 'comunidad:recibo_delete' recibo.pk %}" class="inline-block" onsubmit="return confirm('¿Eliminar este recibo y su justificante?');">
+              <form method="POST" action="{% url 'comunidad:recibo_delete' recibo.pk %}" class="inline-block" data-confirm="¿Eliminar este recibo y su justificante?">
                 {% csrf_token %}
+                <input type="hidden" name="next" value="{{ current_url }}">
                 <button type="submit" aria-label="Eliminar recibo {{ recibo.concepto }}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
@@ -188,7 +222,69 @@
         </tbody>
       </table>
     </div>
+    {% if is_paginated %}
+    <div class="no-print px-6 py-4 bg-slate-50/50 dark:bg-slate-800/20 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs">
+      <span class="text-slate-500">Página <strong>{{ page_obj.number }}</strong> de <strong>{{ page_obj.paginator.num_pages }}</strong></span>
+      <div class="flex items-center space-x-1.5">
+        {% if page_obj.has_previous %}
+        <a href="?page={{ page_obj.previous_page_number }}{% if querystring_sin_page %}&{{ querystring_sin_page }}{% endif %}" class="px-3 py-1.5 rounded-lg font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50">Anterior</a>
+        {% endif %}
+        {% if page_obj.has_next %}
+        <a href="?page={{ page_obj.next_page_number }}{% if querystring_sin_page %}&{{ querystring_sin_page }}{% endif %}" class="px-3 py-1.5 rounded-lg font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50">Siguiente</a>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
   </div>
 
 </div>
+
+<!-- Modal Rápido: Marcar Recibo como Pagado -->
+<dialog id="modal-marcar-pagado" aria-labelledby="modal-pagado-titulo" class="no-print m-auto p-0 bg-transparent backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)] overflow-visible">
+  <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 p-6 animate-fade-in">
+    <div class="flex items-center justify-between pb-4 mb-4 border-b border-slate-200/80 dark:border-slate-800">
+      <div>
+        <h3 id="modal-pagado-titulo" class="text-sm font-bold text-slate-900 dark:text-white">Marcar recibo como pagado</h3>
+        <p id="modal-pagado-concepto" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+      <button type="button" onclick="document.getElementById('modal-marcar-pagado').close()" aria-label="Cerrar" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 cursor-pointer">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <form id="form-marcar-pagado" method="POST" enctype="multipart/form-data" class="space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ current_url }}">
+      <div>
+        <label for="mp-fecha-pago" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Fecha de pago</label>
+        <input id="mp-fecha-pago" type="text" name="fecha_pago" value="{{ hoy_str }}" class="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs datepicker" autocomplete="off">
+      </div>
+      <div>
+        <label for="mp-justificante" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Justificante PDF (opcional)</label>
+        <input id="mp-justificante" type="file" name="justificante" accept="application/pdf,.pdf" class="block w-full text-xs text-slate-600 dark:text-slate-300 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-50 file:text-cyan-700 dark:file:bg-cyan-950/60 dark:file:text-cyan-300 cursor-pointer">
+      </div>
+      <div class="pt-3 flex items-center justify-end space-x-2">
+        <button type="button" onclick="document.getElementById('modal-marcar-pagado').close()" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">Cancelar</button>
+        <button type="submit" class="px-5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm cursor-pointer">Confirmar Pago</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function abrirModalMarcarPagado(actionUrl, concepto) {
+    const dialog = document.getElementById('modal-marcar-pagado');
+    const form = document.getElementById('form-marcar-pagado');
+    const label = document.getElementById('modal-pagado-concepto');
+    if (!dialog || !form) return;
+    form.action = actionUrl;
+    if (label) label.textContent = concepto || '';
+    if (!dialog.open) dialog.showModal();
+  }
+  document.getElementById('modal-marcar-pagado')?.addEventListener('click', function(e) {
+    if (e.target === this && this.open) this.close();
+  });
+</script>
 {% endblock %}

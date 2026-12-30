@@ -222,7 +222,12 @@ class Command(BaseCommand):
             cat, _ = Categoria.objects.get_or_create(
                 nombre=nom_cat,
                 tipo=Categoria.Tipo.GASTO,
-                defaults={"icono": ico_cat, "color": color_cat, "descripcion": desc_cat},
+                defaults={
+                    "icono": ico_cat,
+                    "color": color_cat,
+                    "descripcion": desc_cat,
+                    "es_tarjeta": nom_cat == "Tarjetas de Crédito",
+                },
             )
             for nom_e, fijo_e, ico_e, desc_e in lista_elems:
                 elem, _ = Elemento.objects.get_or_create(

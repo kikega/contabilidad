@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Mi Perfil y Seguridad - Gestión Económica Familiar{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto space-y-6 py-4">
+
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800">
+    <div class="flex items-center space-x-3">
+      <div class="w-11 h-11 rounded-2xl bg-gradient-to-tr from-cyan-600 to-cyan-400 text-white font-black flex items-center justify-center text-lg shadow-md shadow-cyan-500/20">
+        {{ user.first_name|first|default:user.email|first|upper }}
+      </div>
+      <div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+          Mi Perfil y Contraseña
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          {{ user.email }} &bull; Miembro desde {{ user.date_joined|date:"d/m/Y" }}
+        </p>
+      </div>
+    </div>
+    <a href="{% url 'finanzas:dashboard' %}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+      <i data-lucide="arrow-left" class="w-3.5 h-3.5 mr-1.5"></i> Volver al Dashboard
+    </a>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+    <!-- Tarjeta 1: Datos Personales -->
+    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <div class="flex items-center space-x-2.5 pb-4 mb-5 border-b border-slate-200/80 dark:border-slate-800">
+        <div class="w-9 h-9 rounded-xl bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center">
+          <i data-lucide="user" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Datos Personales</h2>
+          <p class="text-xs text-slate-400">Nombre visible en los apuntes y registros familiares</p>
+        </div>
+      </div>
+
+      <form method="POST" action="{% url 'usuarios:perfil' %}" class="space-y-4">
+        {% csrf_token %}
+        {% include "partials/_form_errors.html" %}
+
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+            Correo Electrónico
+          </label>
+          <input type="email" value="{{ user.email }}" disabled class="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800/50 text-slate-500 dark:text-slate-400 text-sm cursor-not-allowed">
+        </div>
+
+        <div>
+          <label for="{{ form.first_name.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Nombre
+          </label>
+          {{ form.first_name }}
+          {% include "partials/_field_errors.html" with field=form.first_name %}
+        </div>
+
+        <div>
+          <label for="{{ form.last_name.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Apellidos
+          </label>
+          {{ form.last_name }}
+          {% include "partials/_field_errors.html" with field=form.last_name %}
+        </div>
+
+        <div class="pt-2 flex justify-end">
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all cursor-pointer">
+            Guardar Datos
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Tarjeta 2: Cambio de Contraseña -->
+    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <div class="flex items-center space-x-2.5 pb-4 mb-5 border-b border-slate-200/80 dark:border-slate-800">
+        <div class="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <i data-lucide="key-round" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Cambiar Contraseña</h2>
+          <p class="text-xs text-slate-400">Tu sesión permanecerá abierta tras actualizar la clave</p>
+        </div>
+      </div>
+
+      <form method="POST" action="{% url 'usuarios:password_change' %}" class="space-y-4">
+        {% csrf_token %}
+        {% if password_form.non_field_errors %}
+        <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300">
+          {{ password_form.non_field_errors }}
+        </div>
+        {% endif %}
+
+        <div>
+          <label for="{{ password_form.old_password.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Contraseña Actual *
+          </label>
+          {{ password_form.old_password }}
+          {% include "partials/_field_errors.html" with field=password_form.old_password %}
+        </div>
+
+        <div>
+          <label for="{{ password_form.new_password1.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Nueva Contraseña *
+          </label>
+          {{ password_form.new_password1 }}
+          {% include "partials/_field_errors.html" with field=password_form.new_password1 %}
+        </div>
+
+        <div>
+          <label for="{{ password_form.new_password2.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">
+            Confirmar Nueva Contraseña *
+          </label>
+          {{ password_form.new_password2 }}
+          {% include "partials/_field_errors.html" with field=password_form.new_password2 %}
+        </div>
+
+        <div class="pt-2 flex justify-end">
+          <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 shadow-sm transition-all cursor-pointer">
+            Actualizar Contraseña
+          </button>
+        </div>
+      </form>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

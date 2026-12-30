@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+
+{% block title %}Presupuestos por Categoría ({{ anio_actual }}) - Gestión Económica{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800">
+    <div>
+      <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+        Presupuestos por Categoría
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+        Define un límite mensual por categoría y controla el cumplimiento en {% if mes_actual_nombre %}{{ mes_actual_nombre }} {{ anio_actual }}{% else %}{{ anio_actual }}{% endif %}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if tiene_anio_anterior %}
+      <form method="POST" action="{% url 'finanzas:presupuesto_copiar_anio' %}" class="inline">
+        {% csrf_token %}
+        <input type="hidden" name="anio" value="{{ anio_actual }}">
+        <button type="submit" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 hover:bg-cyan-100 dark:hover:bg-cyan-900/60 border border-cyan-200 dark:border-cyan-800 transition-all cursor-pointer">
+          <i data-lucide="copy" class="w-4 h-4 mr-1.5"></i> Copiar de {{ anio_actual|add:"-1" }}
+        </button>
+      </form>
+      {% endif %}
+      <a href="{% url 'finanzas:dashboard' %}?anio={{ anio_actual }}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5 mr-1.5"></i> Dashboard
+      </a>
+    </div>
+  </div>
+
+  <!-- Filtros de Periodo -->
+  <form method="GET" class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-end gap-3">
+    <div>
+      <label for="p-anio" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Año</label>
+      <select id="p-anio" name="anio" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+        {% for a in anios_disponibles %}
+        <option value="{{ a }}" {% if a == anio_actual %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="p-mes" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Periodo</label>
+      <select id="p-mes" name="mes" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+        <option value="">Todo el año (x12)</option>
+        {% for m_num, m_nom in meses_lista %}
+        <option value="{{ m_num }}" {% if m_num == mes_actual %}selected{% endif %}>{{ m_nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </form>
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Presupuestado</span>
+      <div class="text-2xl font-black text-slate-900 dark:text-white mt-1">{{ seguimiento.total_presupuestado|floatformat:2 }} €</div>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Gastado ({{ seguimiento.porcentaje_global }}%)</span>
+      <div class="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1">{{ seguimiento.total_gastado|floatformat:2 }} €</div>
+    </div>
+    <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Disponible / Desviación</span>
+      <div class="text-2xl font-black {% if seguimiento.total_restante >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-rose-600 dark:text-rose-400{% endif %} mt-1">
+        {% if seguimiento.total_restante > 0 %}+{% endif %}{{ seguimiento.total_restante|floatformat:2 }} €
+      </div>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Listado de Presupuestos -->
+    <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div class="p-5 border-b border-slate-200/80 dark:border-slate-800">
+        <h2 class="text-base font-bold text-slate-900 dark:text-white">Desglose por Categoría</h2>
+      </div>
+      <div class="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+        {% for item in seguimiento.items %}
+        <div class="p-5 space-y-2.5 tabular-nums">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center space-x-2.5">
+              <span class="w-3 h-3 rounded-full" style="background-color: {{ item.categoria.color }};"></span>
+              <span class="font-bold text-sm text-slate-900 dark:text-white">{{ item.categoria.nombre }}</span>
+              <span class="text-[11px] text-slate-400">({{ item.presupuesto.importe_mensual|floatformat:2 }} €/mes)</span>
+            </div>
+            <div class="flex items-center space-x-2">
+              <span class="text-xs font-black {% if item.estado == 'excedido' %}text-rose-600 dark:text-rose-400{% elif item.estado == 'alerta' %}text-amber-600 dark:text-amber-400{% else %}text-emerald-600 dark:text-emerald-400{% endif %}">
+                {{ item.porcentaje }}%
+              </span>
+              <a href="{% url 'finanzas:presupuesto_update' item.presupuesto.id %}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40" title="Editar">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </a>
+              <form method="POST" action="{% url 'finanzas:presupuesto_delete' item.presupuesto.id %}" data-confirm="¿Eliminar el presupuesto de {{ item.categoria.nombre }}?" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer" title="Eliminar">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <div class="w-full h-2.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+            <div class="h-full rounded-full {% if item.estado == 'excedido' %}bg-rose-500{% elif item.estado == 'alerta' %}bg-amber-500{% else %}bg-emerald-500{% endif %}" style="width: {{ item.porcentaje_barra }}%;"></div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <span>Gastado: <strong class="text-slate-800 dark:text-slate-200">{{ item.gastado|floatformat:2 }} €</strong> de {{ item.objetivo|floatformat:2 }} €</span>
+            <span class="font-semibold {% if item.restante >= 0 %}text-emerald-600 dark:text-emerald-400{% else %}text-rose-600 dark:text-rose-400{% endif %}">
+              {% if item.restante >= 0 %}Restan {{ item.restante|floatformat:2 }} €{% else %}Excedido en {{ item.restante|floatformat:2 }} €{% endif %}
+            </span>
+          </div>
+          {% if item.presupuesto.notas %}
+          <p class="text-[11px] text-slate-400">{{ item.presupuesto.notas }}</p>
+          {% endif %}
+        </div>
+        {% empty %}
+        <div class="p-10 text-center text-slate-400 text-xs">
+          No hay presupuestos definidos para {{ anio_actual }}. Añade el primero usando el formulario lateral.
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Formulario Rápido de Alta / Actualización -->
+    <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm h-fit">
+      <h2 class="text-base font-bold text-slate-900 dark:text-white mb-1">Añadir / Actualizar Presupuesto</h2>
+      <p class="text-xs text-slate-400 mb-4">Si la categoría ya tiene presupuesto en ese año, se actualizará su importe.</p>
+
+      <form method="POST" class="space-y-4">
+        {% csrf_token %}
+        {% include "partials/_form_errors.html" %}
+        <div>
+          <label for="{{ form.categoria.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Categoría *</label>
+          {{ form.categoria }}
+          {% include "partials/_field_errors.html" with field=form.categoria %}
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="{{ form.anio.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Año *</label>
+            {{ form.anio }}
+            {% include "partials/_field_errors.html" with field=form.anio %}
+          </div>
+          <div>
+            <label for="{{ form.importe_mensual.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">€/mes *</label>
+            {{ form.importe_mensual }}
+            {% include "partials/_field_errors.html" with field=form.importe_mensual %}
+          </div>
+        </div>
+        <div>
+          <label for="{{ form.notas.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">Notas</label>
+          {{ form.notas }}
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm cursor-pointer">
+          Guardar Presupuesto
+        </button>
+      </form>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

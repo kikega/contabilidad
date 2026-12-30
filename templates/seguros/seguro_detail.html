@@ -1,6 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 
 {% block title %}Estudio Póliza: {{ seguro.bien_asegurado }} - Gestión Económica{% endblock %}
+
+{% block head_scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}" defer></script>
+{% endblock %}
 
 {% block content %}
 <div class="space-y-6">
@@ -41,6 +46,11 @@
     </div>
 
     <div class="flex items-center space-x-2.5">
+      {% if seguro.documento_poliza %}
+      <a href="{% url 'seguros:seguro_documento' seguro.id %}" target="_blank" rel="noopener" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 transition-all">
+        <i data-lucide="file-text" class="w-3.5 h-3.5 mr-1.5"></i> Ver Póliza PDF
+      </a>
+      {% endif %}
       <a href="{% url 'seguros:seguro_update' seguro.id %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all">
         <i data-lucide="pencil" class="w-3.5 h-3.5 mr-1.5"></i> Editar Póliza
       </a>
@@ -65,6 +75,11 @@
           {{ seguro.prima_actual|floatformat:2 }} €
         </div>
         <div class="text-xs text-slate-400 mt-1">Periodicidad: {{ seguro.get_periodicidad_display }}</div>
+        {% if seguro.periodicidad != 'ANUAL' %}
+        <div class="text-xs font-semibold text-cyan-600 dark:text-cyan-400 mt-0.5">
+          Coste anualizado: ≈ {{ seguro.prima_anualizada|floatformat:2 }} €/año
+        </div>
+        {% endif %}
       </div>
 
       {% if seguro.prima_anterior %}
@@ -81,7 +96,11 @@
 
       <div class="pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500 space-y-1">
         <div><strong>Vencimiento:</strong> {{ seguro.fecha_vencimiento|date:"d M Y" }}</div>
+        {% if seguro.estado_vencimiento == 'vencido' %}
+        <div class="text-rose-600 dark:text-rose-400 font-bold"><strong>Estado:</strong> Vencido hace {{ seguro.dias_vencido }} día{{ seguro.dias_vencido|pluralize }}</div>
+        {% else %}
         <div><strong>Días restantes:</strong> {{ seguro.dias_para_vencimiento }} días</div>
+        {% endif %}
       </div>
     </div>
 
@@ -123,6 +142,22 @@
         </div>
       </div>
     </div>
+
+    {% if evolucion_primas_chart.labels %}
+    <!-- Gráfico Evolución Interanual de la Prima -->
+    <div class="lg:col-span-3 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+      <div class="mb-4">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center">
+          <i data-lucide="trending-up" class="w-4 h-4 mr-2 text-cyan-500"></i>
+          Evolución Interanual del Coste de la Póliza
+        </h3>
+        <p class="text-xs text-slate-400">Comparativa visual de pagos contabilizados y primas acordadas año a año</p>
+      </div>
+      <div class="h-56 sm:h-64 w-full relative">
+        <canvas id="chartEvolucionSeguro"></canvas>
+      </div>
+    </div>
+    {% endif %}
 
     <!-- Card 3: Comparativa Interanual de Gastos Contabilizados -->
     <div class="lg:col-span-3 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
@@ -217,10 +252,10 @@
               <td class="px-6 py-3.5 text-slate-400 whitespace-nowrap">{{ gasto.usuario.get_short_name|default:"-" }}</td>
               <td class="px-6 py-3.5 text-right font-black text-rose-500 whitespace-nowrap text-sm">-{{ gasto.monto|floatformat:2 }} €</td>
               <td class="px-6 py-3.5 text-right whitespace-nowrap space-x-1">
-                <a href="{% url 'finanzas:gasto_update' gasto.id %}?next={{ request.path }}" title="Editar apunte" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 inline-block transition-colors">
+                <a href="{% url 'finanzas:gasto_update' gasto.id %}?next={{ request.path|urlencode }}" title="Editar apunte" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 inline-block transition-colors">
                   <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                 </a>
-                <form method="POST" action="{% url 'finanzas:gasto_delete' gasto.id %}?next={{ request.path }}" class="inline-block" onsubmit="return confirm('¿Eliminar apunte de gasto?');">
+                <form method="POST" action="{% url 'finanzas:gasto_delete' gasto.id %}?next={{ request.path|urlencode }}" class="inline-block" data-confirm="¿Eliminar este apunte de gasto?">
                   {% csrf_token %}
                   <button type="submit" title="Eliminar" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
@@ -339,5 +374,70 @@
   </div>
 
 </div>
+{% endblock %}
+
+{% block extra_js %}
+{% if evolucion_primas_chart.labels %}
+{{ evolucion_primas_chart|json_script:"evolucion-seguro-data" }}
+<script>
+  let chartSeguro = null;
+  function renderChartSeguro() {
+    const ctx = document.getElementById('chartEvolucionSeguro');
+    const el = document.getElementById('evolucion-seguro-data');
+    if (!ctx || !el || typeof Chart === 'undefined') return;
+    const data = JSON.parse(el.textContent);
+    if (chartSeguro) chartSeguro.destroy();
+    const isDark = document.documentElement.classList.contains('dark');
+    const textColor = isDark ? '#94A3B8' : '#64748B';
+    const gridColor = isDark ? 'rgba(51, 65, 85, 0.4)' : 'rgba(226, 232, 240, 0.8)';
+
+    const datasets = [];
+    if (data.gastos_reales.some(v => v !== null)) {
+      datasets.push({
+        label: 'Pagos Reales Contabilizados (€)',
+        data: data.gastos_reales,
+        borderColor: '#3BB8DB',
+        backgroundColor: 'rgba(59, 184, 219, 0.2)',
+        borderWidth: 2.5,
+        tension: 0.25,
+        spanGaps: true,
+      });
+    }
+    if (data.primas_historial.some(v => v !== null)) {
+      datasets.push({
+        label: 'Prima Acordada / Archivo (€)',
+        data: data.primas_historial,
+        borderColor: '#F59E0B',
+        backgroundColor: 'rgba(245, 158, 11, 0.15)',
+        borderDash: [5, 4],
+        borderWidth: 2,
+        tension: 0.25,
+        spanGaps: true,
+      });
+    }
+
+    chartSeguro = new Chart(ctx, {
+      type: 'line',
+      data: { labels: data.labels, datasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: textColor, usePointStyle: true, font: { size: 11 } } },
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: textColor } },
+          y: {
+            grid: { color: gridColor },
+            ticks: { color: textColor, callback: v => `${v} €` },
+          },
+        },
+      },
+    });
+  }
+  document.addEventListener('DOMContentLoaded', renderChartSeguro);
+  window.addEventListener('themechange', renderChartSeguro);
+</script>
+{% endif %}
 {% endblock %}
 

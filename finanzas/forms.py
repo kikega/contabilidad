@@ -7,7 +7,15 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from finanzas.models import Categoria, CuentaAhorro, Elemento, Gasto, Ingreso, TransferenciaAhorro
+from finanzas.models import (
+    Categoria,
+    CuentaAhorro,
+    Elemento,
+    Gasto,
+    Ingreso,
+    PresupuestoCategoria,
+    TransferenciaAhorro,
+)
 
 # Estilos base para inputs con Tailwind CSS y soporte de Dark Mode
 INPUT_CLASSES = (
@@ -44,12 +52,13 @@ class CategoriaForm(forms.ModelForm):
 
     class Meta:
         model = Categoria
-        fields = ["nombre", "tipo", "icono", "color", "descripcion"]
+        fields = ["nombre", "tipo", "es_tarjeta", "icono", "color", "descripcion"]
         widgets = {
             "nombre": forms.TextInput(
                 attrs={"class": INPUT_CLASSES, "placeholder": "Ej: Gastos Casa, Vehículos & Movilidad..."}
             ),
             "tipo": forms.Select(attrs={"class": SELECT_CLASSES}),
+            "es_tarjeta": forms.CheckboxInput(attrs={"class": CHECKBOX_CLASSES}),
             "icono": forms.TextInput(
                 attrs={"class": INPUT_CLASSES, "placeholder": "Ej: home, car, heart-pulse, shopping-cart, wallet..."}
             ),
@@ -232,7 +241,7 @@ class GastoForm(forms.ModelForm):
         es_cat_tarjeta = False
         if cat_id:
             cat_obj = Categoria.objects.filter(id=cat_id).first()
-            if cat_obj and ("tarjeta" in cat_obj.nombre.lower() or cat_obj.tipo == Categoria.Tipo.ESPECIAL_TARJETA):
+            if cat_obj and cat_obj.es_categoria_tarjeta:
                 es_cat_tarjeta = True
 
         self.fields["medio_pago"].required = False
@@ -250,7 +259,8 @@ class GastoForm(forms.ModelForm):
             ids_extra = [self.instance.elemento_id]
 
         qs = Elemento.objects.filter(
-            Q(categoria__tipo=Categoria.Tipo.GASTO) & (Q(finalizado=False) | Q(pk__in=ids_extra))
+            Q(categoria__tipo__in=FinanzasService.TIPOS_CATEGORIA_GASTO)
+            & (Q(finalizado=False) | Q(pk__in=ids_extra))
         ).select_related("categoria")
         if cat_id:
             qs = qs.filter(categoria_id=cat_id)
@@ -281,9 +291,7 @@ class GastoForm(forms.ModelForm):
         concepto = (cleaned.get("concepto") or "").strip()
         categoria = cleaned.get("categoria")
         elemento = cleaned.get("elemento")
-        es_tarjeta = bool(
-            categoria and ("tarjeta" in categoria.nombre.lower() or categoria.tipo == Categoria.Tipo.ESPECIAL_TARJETA)
-        )
+        es_tarjeta = bool(categoria and categoria.es_categoria_tarjeta)
         es_recurrente = bool(elemento and elemento.es_fijo)
 
         medio_pago = cleaned.get("medio_pago")
@@ -319,43 +327,6 @@ class GastoForm(forms.ModelForm):
             else:
                 self.add_error("concepto", _("Indica un concepto para el gasto."))
         return cleaned
-
-
-class FiltroFinanzasForm(forms.Form):
-    """Formulario para la barra de filtros interactiva con HTMX."""
-
-    TIPO_CHOICES = [
-        ("TODOS", _("Todos los movimientos")),
-        ("INGRESO", _("Sólo Ingresos")),
-        ("GASTO", _("Sólo Gastos")),
-    ]
-
-    tipo = forms.ChoiceField(
-        choices=TIPO_CHOICES,
-        required=False,
-        widget=forms.Select(attrs={"class": SELECT_CLASSES}),
-    )
-    categoria = forms.ModelChoiceField(
-        queryset=Categoria.objects.all().order_by("tipo", "nombre"),
-        required=False,
-        empty_label=_("Todas las categorías"),
-        widget=forms.Select(attrs={"class": SELECT_CLASSES}),
-    )
-    elemento = forms.ModelChoiceField(
-        queryset=Elemento.objects.all().select_related("categoria").order_by("categoria__nombre", "nombre"),
-        required=False,
-        empty_label=_("Todos los elementos"),
-        widget=forms.Select(attrs={"class": SELECT_CLASSES}),
-    )
-    busqueda = forms.CharField(
-        required=False,
-        widget=forms.TextInput(
-            attrs={
-                "class": INPUT_CLASSES,
-                "placeholder": "Buscar concepto, comercio, notas...",
-            }
-        ),
-    )
 
 
 class CuentaAhorroForm(forms.ModelForm):
@@ -400,27 +371,6 @@ class CuentaAhorroForm(forms.ModelForm):
                 attrs={"class": INPUT_CLASSES, "rows": 3, "placeholder": "Condiciones, rentabilidad % o notas de la cuenta..."}
             ),
         }
-
-
-class RegistroSaldoMensualForm(forms.Form):
-    """Formulario para registrar o actualizar el saldo de un mes concreto."""
-
-    cuenta_id = forms.IntegerField(widget=forms.HiddenInput())
-    anio = forms.IntegerField(widget=forms.HiddenInput())
-    mes = forms.IntegerField(widget=forms.HiddenInput())
-    saldo = forms.DecimalField(
-        max_digits=12,
-        decimal_places=2,
-        widget=forms.NumberInput(
-            attrs={"class": "w-28 text-right px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-cyan-500 focus:outline-none", "step": "0.01", "min": "0.00"}
-        ),
-    )
-    notas = forms.CharField(
-        required=False,
-        widget=forms.TextInput(
-            attrs={"class": INPUT_CLASSES, "placeholder": "Notas del mes (opcional)"}
-        ),
-    )
 
 
 class TransferenciaAhorroForm(forms.ModelForm):
@@ -488,4 +438,30 @@ class TransferenciaAhorroForm(forms.ModelForm):
 
         if self.instance and self.instance.pk:
             self.fields.pop("actualizar_saldo", None)
+
+
+class PresupuestoCategoriaForm(forms.ModelForm):
+    """Formulario para definir o actualizar el presupuesto mensual de una categoría."""
+
+    class Meta:
+        model = PresupuestoCategoria
+        fields = ["categoria", "anio", "importe_mensual", "notas"]
+        widgets = {
+            "categoria": forms.Select(attrs={"class": SELECT_CLASSES}),
+            "anio": forms.NumberInput(attrs={"class": INPUT_CLASSES, "min": "2000", "max": "2100"}),
+            "importe_mensual": forms.NumberInput(
+                attrs={"class": INPUT_CLASSES, "placeholder": "0.00", "step": "0.01", "min": "0.01"}
+            ),
+            "notas": forms.TextInput(
+                attrs={"class": INPUT_CLASSES, "placeholder": "Ej: Objetivo máximo mensual..."}
+            ),
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        from finanzas.services import FinanzasService
+
+        self.fields["categoria"].queryset = FinanzasService.get_categorias_gasto_queryset()
+        if not self.instance.pk and not self.initial.get("anio"):
+            self.initial["anio"] = timezone.localdate().year
 

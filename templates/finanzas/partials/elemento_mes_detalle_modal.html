@@ -1,4 +1,7 @@
 <!-- CONTENIDO MODAL HTMX DETALLE DE APUNTES DEL MES (dentro de <dialog>) -->
+{% url 'finanzas:cuentas' as cuentas_base_url %}
+{% with anio_s=anio|stringformat:'s' %}
+{% with next_cuentas=cuentas_base_url|add:'?anio='|add:anio_s %}
 <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-2xl w-full overflow-hidden animate-fade-in">
     
     <!-- Modal Header -->
@@ -84,23 +87,23 @@
 
             <div class="flex items-center space-x-1">
               {% if tipo == 'ingreso' %}
-              <a href="{% url 'finanzas:ingreso_update' item.id %}?next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte de {{ item.descripcion|default:elemento.nombre }}">
+              <a href="{% url 'finanzas:ingreso_update' item.id %}?next={{ next_cuentas|urlencode }}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte de {{ item.descripcion|default:elemento.nombre }}">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
-              <form method="POST" action="{% url 'finanzas:ingreso_delete' item.id %}" onsubmit="return confirm('¿Eliminar este apunte?');" class="inline">
+              <form method="POST" action="{% url 'finanzas:ingreso_delete' item.id %}" data-confirm="¿Eliminar este apunte de ingreso?" class="inline">
                 {% csrf_token %}
-                <input type="hidden" name="next" value="{% url 'finanzas:cuentas' %}?anio={{ anio }}">
+                <input type="hidden" name="next" value="{{ next_cuentas }}">
                 <button type="submit" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Eliminar apunte" aria-label="Eliminar apunte de {{ item.descripcion|default:elemento.nombre }}">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
               </form>
               {% else %}
-              <a href="{% url 'finanzas:gasto_update' item.id %}?next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte: {{ item.concepto|default:elemento.nombre }}">
+              <a href="{% url 'finanzas:gasto_update' item.id %}?next={{ next_cuentas|urlencode }}" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors" title="Editar apunte" aria-label="Editar apunte: {{ item.concepto|default:elemento.nombre }}">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
-              <form method="POST" action="{% url 'finanzas:gasto_delete' item.id %}" onsubmit="return confirm('¿Eliminar este apunte?');" class="inline">
+              <form method="POST" action="{% url 'finanzas:gasto_delete' item.id %}" data-confirm="¿Eliminar este apunte de gasto?" class="inline">
                 {% csrf_token %}
-                <input type="hidden" name="next" value="{% url 'finanzas:cuentas' %}?anio={{ anio }}">
+                <input type="hidden" name="next" value="{{ next_cuentas }}">
                 <button type="submit" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer" title="Eliminar apunte" aria-label="Eliminar apunte: {{ item.concepto|default:elemento.nombre }}">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
@@ -126,11 +129,11 @@
 
       <div class="flex items-center space-x-2">
         {% if tipo == 'ingreso' %}
-        <a href="{% url 'finanzas:ingreso_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}&next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors">
+        <a href="{% url 'finanzas:ingreso_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}&next={{ next_cuentas|urlencode }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors">
           + Añadir Apunte
         </a>
         {% else %}
-        <a href="{% url 'finanzas:gasto_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}&next={% url 'finanzas:cuentas' %}?anio={{ anio }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors">
+        <a href="{% url 'finanzas:gasto_create' %}?elemento={{ elemento.id }}&fecha={{ fecha_sugerida }}&next={{ next_cuentas|urlencode }}" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 transition-colors">
           + Añadir Apunte
         </a>
         {% endif %}
@@ -138,3 +141,5 @@
     </div>
 
 </div>
+{% endwith %}
+{% endwith %}

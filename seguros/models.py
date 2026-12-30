@@ -1,12 +1,23 @@
 """Modelos de datos para la gestión y negociación de pólizas de seguro familiares."""
 
 from decimal import Decimal
-from typing import Optional
+from pathlib import Path
+from typing import Any, Optional
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
+from django.utils.text import get_valid_filename
 from django.utils.translation import gettext_lazy as _
+
+from comunidad.validators import validar_pdf
+
+
+def ruta_poliza_seguro(instance: "Seguro", filename: str) -> str:
+    """Ruta de almacenamiento de pólizas PDF: seguros/polizas/<poliza>/<archivo>.pdf"""
+    carpeta = get_valid_filename(instance.numero_poliza or "poliza") or "poliza"
+    nombre = get_valid_filename(Path(filename).name) or "poliza.pdf"
+    return f"seguros/polizas/{carpeta}/{nombre}"
 
 
 class Seguro(models.Model):
@@ -122,6 +133,12 @@ class Seguro(models.Model):
         blank=True,
         help_text=_("Estrategia de negociación con el gestor, contraofertas y condiciones clave."),
     )
+    documento_poliza = models.FileField(
+        _("póliza / condiciones (PDF)"),
+        upload_to=ruta_poliza_seguro,
+        blank=True,
+        validators=[FileExtensionValidator(["pdf"]), validar_pdf],
+    )
     creado_en = models.DateTimeField(_("creado en"), auto_now_add=True)
     actualizado_en = models.DateTimeField(_("actualizado en"), auto_now=True)
 
@@ -134,6 +151,13 @@ class Seguro(models.Model):
         Ramo.RESPONSABILIDAD_CIVIL: "scale",
         Ramo.MASCOTAS: "paw-print",
         Ramo.OTROS: "shield-check",
+    }
+
+    FACTORES_ANUALIZACION = {
+        Periodicidad.ANUAL: Decimal("1"),
+        Periodicidad.SEMESTRAL: Decimal("2"),
+        Periodicidad.TRIMESTRAL: Decimal("4"),
+        Periodicidad.MENSUAL: Decimal("12"),
     }
 
     class Meta:
@@ -154,11 +178,21 @@ class Seguro(models.Model):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         super().save(*args, **kwargs)
-        # Sincronizar el elemento contable asociado si no existe o ha cambiado
+        # Sincronizar el elemento contable asociado si no existe o han cambiado sus metadatos
         nombre_esperado = f"{self.compania} - {self.bien_asegurado}".strip()
-        if not self.elemento_id or self.elemento.nombre != nombre_esperado:
+        icono_esperado = self.RAMO_ICONOS.get(self.ramo, "shield-check")
+        desc_esperada = f"Póliza {self.numero_poliza} ({self.get_ramo_display()})"
+        prev_elemento_id = self.elemento_id
+        necesita_sync = (
+            not self.elemento_id
+            or self.elemento.nombre != nombre_esperado
+            or self.elemento.icono != icono_esperado
+            or self.elemento.descripcion != desc_esperada
+        )
+        if necesita_sync:
             self.sync_elemento()
-            super().save(update_fields=["elemento"])
+            if self.elemento_id != prev_elemento_id:
+                super().save(update_fields=["elemento"])
 
     def get_gastos(self) -> Any:
         """Devuelve el queryset de apuntes de gastos registrados asociados a esta póliza."""
@@ -188,10 +222,25 @@ class Seguro(models.Model):
         return Decimal("0.00")
 
     @property
+    def prima_anualizada(self) -> Decimal:
+        """Devuelve el coste anualizado de la prima según la periodicidad del pago."""
+        factor = self.FACTORES_ANUALIZACION.get(self.periodicidad, Decimal("1"))
+        return (self.prima_actual * factor).quantize(Decimal("0.01"))
+
+    @property
     def dias_para_vencimiento(self) -> int:
         """Devuelve el número de días restantes hasta el vencimiento de la póliza."""
         hoy = timezone.localdate()
         return (self.fecha_vencimiento - hoy).days
+
+    @property
+    def dias_vencido(self) -> int:
+        """Devuelve los días transcurridos desde el vencimiento (0 si aún está vigente)."""
+        return max(0, -self.dias_para_vencimiento)
+
+    @property
+    def nombre_documento(self) -> Optional[str]:
+        return Path(self.documento_poliza.name).name if self.documento_poliza else None
 
     @property
     def estado_vencimiento(self) -> str:

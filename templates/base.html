@@ -55,7 +55,7 @@
 
   {% if user.is_authenticated %}
   <!-- Top Navigation Bar -->
-  <header class="sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+  <header class="no-print sticky top-0 z-40 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
     <div class="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
       <div class="flex items-center justify-between h-16">
         
@@ -72,38 +72,22 @@
           </a>
 
           <!-- Main Nav Links -->
-          {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
           <nav class="hidden md:flex items-center space-x-1 ml-8" aria-label="Navegación principal">
-            <a href="{% url 'finanzas:dashboard' %}" {% if app_name == 'finanzas' and url_name == 'dashboard' %}aria-current="page"{% endif %} class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 {% if app_name == 'finanzas' and url_name == 'dashboard' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-              <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-              <span>Dashboard</span>
-            </a>
-            <a href="{% url 'finanzas:cuentas' %}" {% if app_name == 'finanzas' and url_name == 'cuentas' or url_name == 'ingreso_create' or url_name == 'ingreso_update' or url_name == 'ingreso_delete' or url_name == 'gasto_create' or url_name == 'gasto_update' or url_name == 'gasto_delete' %}aria-current="page"{% endif %} class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 {% if app_name == 'finanzas' and url_name == 'cuentas' or url_name == 'ingreso_create' or url_name == 'ingreso_update' or url_name == 'ingreso_delete' or url_name == 'gasto_create' or url_name == 'gasto_update' or url_name == 'gasto_delete' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-              <i data-lucide="table-properties" class="w-4 h-4"></i>
-              <span>Cuentas</span>
-            </a>
-            <a href="{% url 'finanzas:ahorros' %}" {% if url_name == 'ahorros' or url_name == 'cuenta_ahorro_create' or url_name == 'cuenta_ahorro_update' or url_name == 'cuenta_ahorro_delete' or url_name == 'transferencia_create' or url_name == 'transferencia_update' or url_name == 'transferencia_delete' %}aria-current="page"{% endif %} class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 {% if url_name == 'ahorros' or url_name == 'cuenta_ahorro_create' or url_name == 'cuenta_ahorro_update' or url_name == 'cuenta_ahorro_delete' or url_name == 'transferencia_create' or url_name == 'transferencia_update' or url_name == 'transferencia_delete' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-              <i data-lucide="piggy-bank" class="w-4 h-4"></i>
-              <span>Ahorros</span>
-            </a>
-            <a href="{% url 'seguros:seguro_list' %}" {% if app_name == 'seguros' %}aria-current="page"{% endif %} class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 {% if app_name == 'seguros' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-              <i data-lucide="shield-check" class="w-4 h-4"></i>
-              <span>Seguros</span>
-            </a>
-            <a href="{% url 'comunidad:recibo_list' %}" {% if app_name == 'comunidad' %}aria-current="page"{% endif %} class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 {% if app_name == 'comunidad' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-              <i data-lucide="building-2" class="w-4 h-4"></i>
-              <span>Comunidad</span>
-            </a>
-            <a href="{% url 'finanzas:administracion' %}" {% if url_name == 'administracion' or url_name == 'categoria_create' or url_name == 'categoria_update' or url_name == 'categoria_delete' or url_name == 'elemento_create' or url_name == 'elemento_update' or url_name == 'elemento_delete' %}aria-current="page"{% endif %} class="px-3.5 py-2 rounded-lg text-sm font-medium transition-colors flex items-center space-x-2 {% if url_name == 'administracion' or url_name == 'categoria_create' or url_name == 'categoria_update' or url_name == 'categoria_delete' or url_name == 'elemento_create' or url_name == 'elemento_update' or url_name == 'elemento_delete' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-              <i data-lucide="settings-2" class="w-4 h-4"></i>
-              <span>Admin</span>
-            </a>
+            {% include "partials/_nav_links.html" with mobile=False %}
           </nav>
-          {% endwith %}
         </div>
 
-        <!-- Right actions: Dark Mode, User Profile & Mobile Menu -->
+        <!-- Right actions: Alerts, Dark Mode, User Profile & Mobile Menu -->
         <div class="flex items-center space-x-2 sm:space-x-3">
+          {% if alertas_globales.total > 0 %}
+          <a href="{% url 'finanzas:dashboard' %}#panel-alertas" title="{{ alertas_globales.total }} aviso{{ alertas_globales.total|pluralize }} pendiente{{ alertas_globales.total|pluralize }}" aria-label="{{ alertas_globales.total }} avisos pendientes" class="relative p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-colors">
+            <i data-lucide="bell" class="w-5 h-5"></i>
+            <span class="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-black text-white flex items-center justify-center {% if alertas_globales.urgentes > 0 %}bg-rose-500{% else %}bg-cyan-500{% endif %}">
+              {{ alertas_globales.total }}
+            </span>
+          </a>
+          {% endif %}
+
           {% if user.is_staff %}
           <a href="{% url 'admin:index' %}" target="_blank" rel="noopener noreferrer" title="Abrir Panel de Administración Django" aria-label="Abrir Panel de Administración Django" class="hidden sm:inline-flex p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-colors">
             <i data-lucide="sliders-horizontal" class="w-5 h-5"></i>
@@ -118,15 +102,15 @@
 
           <!-- User Menu -->
           <div class="flex items-center space-x-2 sm:space-x-3 pl-2 sm:pl-3 border-l border-slate-200 dark:border-slate-800">
-            <div class="hidden sm:block text-right">
-              <div class="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-none">
+            <a href="{% url 'usuarios:perfil' %}" title="Mi perfil y contraseña" class="hidden sm:block text-right group">
+              <div class="text-xs font-semibold text-slate-800 dark:text-slate-200 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 leading-none transition-colors">
                 {{ user.get_full_name }}
                 {% if user.is_staff %}
                 <span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-100 dark:bg-cyan-900 text-cyan-800 dark:text-cyan-200">Staff</span>
                 {% endif %}
               </div>
               <div class="text-[11px] text-slate-400 truncate max-w-[140px]">{{ user.email }}</div>
-            </div>
+            </a>
             <form method="POST" action="{% url 'usuarios:logout' %}" class="inline-block" title="Cerrar sesión">
               {% csrf_token %}
               <button type="submit" aria-label="Cerrar sesión" class="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors cursor-pointer">
@@ -146,32 +130,8 @@
     </div>
 
     <!-- Menú Desplegable Móvil (< md) -->
-    {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
     <nav id="mobile-nav-menu" class="hidden md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-1 shadow-lg" aria-label="Navegación móvil">
-      <a href="{% url 'finanzas:dashboard' %}" {% if app_name == 'finanzas' and url_name == 'dashboard' %}aria-current="page"{% endif %} class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if app_name == 'finanzas' and url_name == 'dashboard' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-        <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-        <span>Dashboard</span>
-      </a>
-      <a href="{% url 'finanzas:cuentas' %}" {% if app_name == 'finanzas' and url_name == 'cuentas' or url_name == 'ingreso_create' or url_name == 'ingreso_update' or url_name == 'ingreso_delete' or url_name == 'gasto_create' or url_name == 'gasto_update' or url_name == 'gasto_delete' %}aria-current="page"{% endif %} class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if app_name == 'finanzas' and url_name == 'cuentas' or url_name == 'ingreso_create' or url_name == 'ingreso_update' or url_name == 'ingreso_delete' or url_name == 'gasto_create' or url_name == 'gasto_update' or url_name == 'gasto_delete' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-        <i data-lucide="table-properties" class="w-4 h-4"></i>
-        <span>Cuentas</span>
-      </a>
-      <a href="{% url 'finanzas:ahorros' %}" {% if url_name == 'ahorros' or url_name == 'cuenta_ahorro_create' or url_name == 'cuenta_ahorro_update' or url_name == 'cuenta_ahorro_delete' or url_name == 'transferencia_create' or url_name == 'transferencia_update' or url_name == 'transferencia_delete' %}aria-current="page"{% endif %} class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if url_name == 'ahorros' or url_name == 'cuenta_ahorro_create' or url_name == 'cuenta_ahorro_update' or url_name == 'cuenta_ahorro_delete' or url_name == 'transferencia_create' or url_name == 'transferencia_update' or url_name == 'transferencia_delete' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-        <i data-lucide="piggy-bank" class="w-4 h-4"></i>
-        <span>Ahorros</span>
-      </a>
-      <a href="{% url 'seguros:seguro_list' %}" {% if app_name == 'seguros' %}aria-current="page"{% endif %} class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if app_name == 'seguros' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-        <i data-lucide="shield-check" class="w-4 h-4"></i>
-        <span>Seguros</span>
-      </a>
-      <a href="{% url 'comunidad:recibo_list' %}" {% if app_name == 'comunidad' %}aria-current="page"{% endif %} class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if app_name == 'comunidad' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-        <i data-lucide="building-2" class="w-4 h-4"></i>
-        <span>Comunidad</span>
-      </a>
-      <a href="{% url 'finanzas:administracion' %}" {% if url_name == 'administracion' or url_name == 'categoria_create' or url_name == 'categoria_update' or url_name == 'categoria_delete' or url_name == 'elemento_create' or url_name == 'elemento_update' or url_name == 'elemento_delete' %}aria-current="page"{% endif %} class="flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors {% if url_name == 'administracion' or url_name == 'categoria_create' or url_name == 'categoria_update' or url_name == 'categoria_delete' or url_name == 'elemento_create' or url_name == 'elemento_update' or url_name == 'elemento_delete' %}bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-400 font-semibold{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60{% endif %}">
-        <i data-lucide="settings-2" class="w-4 h-4"></i>
-        <span>Admin</span>
-      </a>
+      {% include "partials/_nav_links.html" with mobile=True %}
       {% if user.is_staff %}
       <a href="{% url 'admin:index' %}" target="_blank" rel="noopener noreferrer" class="sm:hidden flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors">
         <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
@@ -179,15 +139,15 @@
       </a>
       {% endif %}
       <div class="sm:hidden pt-2 mt-2 border-t border-slate-200/80 dark:border-slate-800 px-3.5 py-1.5 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-        <div class="truncate">
+        <a href="{% url 'usuarios:perfil' %}" class="truncate flex items-center space-x-2 hover:text-cyan-600 dark:hover:text-cyan-400">
+          <i data-lucide="user-cog" class="w-4 h-4 shrink-0"></i>
           <span class="font-semibold text-slate-800 dark:text-slate-200">{{ user.get_full_name|default:user.email }}</span>
           {% if user.is_staff %}
           <span class="ml-1 px-1.5 py-0.5 rounded text-[9px] font-bold bg-cyan-100 dark:bg-cyan-900 text-cyan-800 dark:text-cyan-200">Staff</span>
           {% endif %}
-        </div>
+        </a>
       </div>
     </nav>
-    {% endwith %}
   </header>
   {% endif %}
 
@@ -222,15 +182,33 @@
   </main>
 
   <!-- Footer -->
-  <footer class="border-t border-slate-200/80 dark:border-slate-900 py-6 text-center text-xs text-slate-400">
+  <footer class="no-print border-t border-slate-200/80 dark:border-slate-900 py-6 text-center text-xs text-slate-400">
     <div class="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
       <p>Gestión Económica Familiar &copy; {% now "Y" %} &bull; Django 6 + PostgreSQL + Tailwind v4 + HTMX</p>
     </div>
   </footer>
 
-  <!-- Container Modal Nativo Genérico para HTMX -->
-  <dialog id="modal-container" class="m-auto p-0 bg-transparent backdrop:bg-slate-900/60 backdrop:backdrop-blur-sm max-w-lg w-[calc(100%-2rem)] overflow-visible">
-    <div id="modal-content" class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full p-6 relative animate-fade-in"></div>
+  <!-- Modal Global de Confirmación Accesible (<dialog>) -->
+  <dialog id="confirm-dialog" aria-labelledby="confirm-dialog-title" class="no-print m-auto p-0 bg-transparent backdrop:bg-slate-900/60 backdrop:backdrop-blur-xs max-w-md w-[calc(100%-2rem)] overflow-visible">
+    <div class="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 p-6 animate-fade-in">
+      <div class="flex items-start space-x-3.5">
+        <div class="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-500 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h3 id="confirm-dialog-title" class="text-base font-bold text-slate-900 dark:text-white">Confirmar acción</h3>
+          <p id="confirm-dialog-message" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="mt-6 flex items-center justify-end space-x-2.5">
+        <button id="confirm-dialog-cancel" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer">
+          Cancelar
+        </button>
+        <button id="confirm-dialog-accept" type="button" class="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 shadow-sm shadow-rose-600/30 transition-colors cursor-pointer">
+          Confirmar
+        </button>
+      </div>
+    </div>
   </dialog>
 
   <!-- Scripts de Dark Mode, Menú Móvil, Toasts y Lucide Inicialización -->
@@ -329,20 +307,65 @@
         });
       }
 
-      // Cerrar modal genérico al hacer clic en el backdrop
-      const genericModal = document.getElementById('modal-container');
-      genericModal?.addEventListener('click', function(e) {
-        if (e.target === this && this.open) {
-          this.close();
-        }
-      });
-
       // Auto-cierre de toasts
       document.querySelectorAll('.toast-item').forEach(toast => {
         let timeoutId = setTimeout(() => dismissToast(toast), 4000);
         toast.addEventListener('mouseenter', () => clearTimeout(timeoutId));
         toast.addEventListener('mouseleave', () => {
           timeoutId = setTimeout(() => dismissToast(toast), 2000);
+        });
+      });
+
+      // Modal de confirmación accesible para formularios con data-confirm="..." y llamadas programáticas
+      const confirmDialog = document.getElementById('confirm-dialog');
+      const confirmMessage = document.getElementById('confirm-dialog-message');
+      const confirmCancel = document.getElementById('confirm-dialog-cancel');
+      const confirmAccept = document.getElementById('confirm-dialog-accept');
+      let pendingConfirmCallback = null;
+
+      window.openConfirmDialog = function(message, onConfirm) {
+        if (!confirmDialog || typeof confirmDialog.showModal !== 'function') {
+          if (window.confirm(message)) onConfirm();
+          return;
+        }
+        pendingConfirmCallback = onConfirm;
+        if (confirmMessage) confirmMessage.textContent = message;
+        if (!confirmDialog.open) confirmDialog.showModal();
+        confirmAccept?.focus();
+      };
+
+      confirmCancel?.addEventListener('click', () => {
+        pendingConfirmCallback = null;
+        if (confirmDialog?.open) confirmDialog.close();
+      });
+
+      confirmAccept?.addEventListener('click', () => {
+        const cb = pendingConfirmCallback;
+        pendingConfirmCallback = null;
+        if (confirmDialog?.open) confirmDialog.close();
+        if (typeof cb === 'function') cb();
+      });
+
+      confirmDialog?.addEventListener('click', (e) => {
+        if (e.target === confirmDialog && confirmDialog.open) {
+          pendingConfirmCallback = null;
+          confirmDialog.close();
+        }
+      });
+
+      document.addEventListener('submit', function(e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        const msg = form.dataset.confirm;
+        if (!msg) return;
+        if (form.dataset.confirmed === 'true') {
+          delete form.dataset.confirmed;
+          return;
+        }
+        e.preventDefault();
+        window.openConfirmDialog(msg, () => {
+          form.dataset.confirmed = 'true';
+          form.requestSubmit();
         });
       });
 

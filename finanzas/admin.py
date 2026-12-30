@@ -7,6 +7,7 @@ from finanzas.models import (
     Elemento,
     Gasto,
     Ingreso,
+    PresupuestoCategoria,
     RegistroSaldoMensual,
     TransferenciaAhorro,
 )
@@ -20,8 +21,8 @@ class ElementoInline(admin.TabularInline):
 
 @admin.register(Categoria)
 class CategoriaAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "tipo", "icono", "color", "num_elementos", "creado_en")
-    list_filter = ("tipo",)
+    list_display = ("nombre", "tipo", "es_tarjeta", "icono", "color", "num_elementos", "creado_en")
+    list_filter = ("tipo", "es_tarjeta")
     search_fields = ("nombre", "descripcion")
     ordering = ("tipo", "nombre")
     inlines = [ElementoInline]
@@ -121,4 +122,13 @@ class TransferenciaAhorroAdmin(admin.ModelAdmin):
     autocomplete_fields = ["cuenta", "usuario"]
     date_hierarchy = "fecha"
     ordering = ("-fecha",)
+
+
+@admin.register(PresupuestoCategoria)
+class PresupuestoCategoriaAdmin(admin.ModelAdmin):
+    list_display = ("categoria", "anio", "importe_mensual", "importe_anual", "notas")
+    list_filter = ("anio", "categoria")
+    search_fields = ("categoria__nombre", "notas")
+    list_select_related = ("categoria",)
+    ordering = ("-anio", "categoria__nombre")
 

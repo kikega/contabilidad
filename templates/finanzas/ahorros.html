@@ -8,6 +8,9 @@
 {% endblock %}
 
 {% block content %}
+{% url 'finanzas:ahorros' as ahorros_base_url %}
+{% with anio_s=anio_actual|stringformat:'s' %}
+{% with next_ahorros=ahorros_base_url|add:'?anio='|add:anio_s %}
 <div class="space-y-6 pb-12">
   
   <!-- 1. Encabezado Principal y Selector de Ejercicio -->
@@ -59,7 +62,7 @@
 
       <!-- Botón Nueva Transferencia -->
       <a
-        href="{% url 'finanzas:transferencia_create' %}?next={% url 'finanzas:ahorros' %}?anio={{ anio_actual }}"
+        href="{% url 'finanzas:transferencia_create' %}?next={{ next_ahorros|urlencode }}"
         class="inline-flex items-center px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/80 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 transition-all cursor-pointer"
       >
         <i data-lucide="arrow-left-right" class="w-4 h-4 mr-1.5 text-emerald-600 dark:text-emerald-400"></i>
@@ -222,10 +225,10 @@
             </td>
             <td class="px-5 py-3 text-right whitespace-nowrap">
               <div class="inline-flex items-center space-x-1">
-                <a href="{% url 'finanzas:transferencia_update' t.id %}?next={% url 'finanzas:ahorros' %}?anio={{ anio_actual }}" title="Editar transferencia" aria-label="Editar transferencia" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors">
+                <a href="{% url 'finanzas:transferencia_update' t.id %}?next={{ next_ahorros|urlencode }}" title="Editar transferencia" aria-label="Editar transferencia" class="p-1.5 rounded-lg text-slate-400 hover:text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 transition-colors">
                   <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                 </a>
-                <a href="{% url 'finanzas:transferencia_delete' t.id %}?next={% url 'finanzas:ahorros' %}?anio={{ anio_actual }}" title="Eliminar transferencia" aria-label="Eliminar transferencia" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">
+                <a href="{% url 'finanzas:transferencia_delete' t.id %}?next={{ next_ahorros|urlencode }}" title="Eliminar transferencia" aria-label="Eliminar transferencia" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </a>
               </div>
@@ -240,7 +243,7 @@
                 </div>
                 <p class="font-semibold text-sm text-slate-600 dark:text-slate-300">Sin transferencias registradas en {{ anio_actual }}</p>
                 <p class="text-xs text-slate-400 mt-1 mb-3">Registra aportaciones o retiradas para separar traspasos de la rentabilidad de tus cuentas.</p>
-                <a href="{% url 'finanzas:transferencia_create' %}?next={% url 'finanzas:ahorros' %}?anio={{ anio_actual }}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors">
+                <a href="{% url 'finanzas:transferencia_create' %}?next={{ next_ahorros|urlencode }}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors">
                   <i data-lucide="plus" class="w-3.5 h-3.5 mr-1"></i> Registrar primera transferencia
                 </a>
               </div>
@@ -251,6 +254,45 @@
       </table>
     </div>
   </div>
+
+  {% if cuentas_inactivas %}
+  <!-- 6. Cuentas de Ahorro Inactivas / Archivadas -->
+  <details class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden">
+    <summary class="p-5 sm:p-6 cursor-pointer select-none flex items-center justify-between text-sm font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors">
+      <div class="flex items-center space-x-2.5">
+        <i data-lucide="archive" class="w-4 h-4 text-slate-400"></i>
+        <span>Cuentas de ahorro inactivas / archivadas ({{ cuentas_inactivas|length }})</span>
+      </div>
+      <span class="text-xs font-medium text-cyan-600 dark:text-cyan-400">Ver / Reactivar</span>
+    </summary>
+    <div class="border-t border-slate-200/80 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800/60">
+      {% for c in cuentas_inactivas %}
+      <div class="px-6 py-3.5 flex items-center justify-between gap-4">
+        <div class="flex items-center space-x-3">
+          <span class="w-8 h-8 rounded-xl flex items-center justify-center text-white opacity-70" style="background-color: {{ c.color }};">
+            <i data-lucide="{{ c.icono|default:'piggy-bank' }}" class="w-4 h-4"></i>
+          </span>
+          <div>
+            <div class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ c.nombre }}</div>
+            <div class="text-xs text-slate-400">{{ c.entidad }} &bull; {{ c.get_tipo_display }}</div>
+          </div>
+        </div>
+        <div class="flex items-center space-x-2">
+          <a href="{% url 'finanzas:cuenta_ahorro_update' c.id %}" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+            Editar
+          </a>
+          <form method="POST" action="{% url 'finanzas:cuenta_ahorro_reactivar' c.id %}" class="inline">
+            {% csrf_token %}
+            <button type="submit" class="px-3 py-1.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer">
+              Reactivar
+            </button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
 
 </div>
 
@@ -570,7 +612,13 @@
         errorBox?.classList.add('hidden');
         cerrarModalSaldo();
       } else {
-        errorBox?.classList.remove('hidden');
+        if (errorBox) {
+          const msg = (evt.detail.xhr?.responseText || '').trim();
+          errorBox.textContent = (msg && msg.length < 200)
+            ? msg
+            : 'No se pudo guardar el saldo. Comprueba los datos e inténtalo de nuevo.';
+          errorBox.classList.remove('hidden');
+        }
       }
     }
   });
@@ -620,12 +668,12 @@
   }
 
   function borrarSaldoActual() {
-    if (confirm('¿Deseas eliminar el registro de saldo de este mes?')) {
+    window.openConfirmDialog('¿Deseas eliminar el registro de saldo de este mes?', function() {
       const inputSaldo = document.getElementById('modal-saldo-input');
       inputSaldo.required = false;
       inputSaldo.value = '';
       document.getElementById('form-modal-saldo').requestSubmit();
-    }
+    });
   }
 
   // Light-dismiss al hacer clic fuera del contenido del <dialog> (Escape lo gestiona el navegador)
@@ -636,4 +684,6 @@
     });
   }
 </script>
+{% endwith %}
+{% endwith %}
 {% endblock %}

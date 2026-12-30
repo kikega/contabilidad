@@ -26,7 +26,7 @@
     </div>
 
     <!-- Form -->
-    <form method="POST" class="mt-6 space-y-5">
+    <form method="POST" enctype="multipart/form-data" class="mt-6 space-y-5">
       {% csrf_token %}
 
       {% include "partials/_form_errors.html" %}
@@ -142,6 +142,13 @@
           </label>
         </div>
       </div>
+
+      {% if object and object.documento_poliza %}
+        {% url 'seguros:seguro_documento' object.pk as url_poliza %}
+        {% include "comunidad/_campo_pdf.html" with field=form.documento_poliza url_actual=url_poliza nombre_actual=object.nombre_documento %}
+      {% else %}
+        {% include "comunidad/_campo_pdf.html" with field=form.documento_poliza %}
+      {% endif %}
 
       <div>
         <label for="{{ form.notas_negociacion.id_for_label }}" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1.5">

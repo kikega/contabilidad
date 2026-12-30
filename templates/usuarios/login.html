@@ -33,6 +33,9 @@
     <!-- Formulario de Login -->
     <form class="mt-6 space-y-6" method="POST" action="{% url 'usuarios:login' %}">
       {% csrf_token %}
+      {% if next %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {% endif %}
       
       <div class="space-y-4">
         <div>

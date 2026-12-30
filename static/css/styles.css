@@ -195,3 +195,50 @@ html.dark .flatpickr-months .flatpickr-prev-month:hover svg,
 html.dark .flatpickr-months .flatpickr-next-month:hover svg {
   fill: #22d3ee !important;
 }
+
+/* ==========================================================================
+   Vista Imprimible / Exportación PDF desde Navegador (@media print)
+   ========================================================================== */
+@media print {
+  .no-print,
+  header,
+  footer,
+  dialog,
+  #toast-container {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11px !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .shadow-sm,
+  .shadow-xs,
+  .shadow-md,
+  .shadow-lg,
+  .shadow-xl {
+    box-shadow: none !important;
+  }
+
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .categoria-card,
+  table {
+    break-inside: auto;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+}

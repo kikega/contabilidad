@@ -16,11 +16,46 @@
       </p>
     </div>
 
-    <a href="{% url 'seguros:seguro_create' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all">
-      <i data-lucide="plus-circle" class="w-4 h-4 mr-1.5"></i>
-      <span>Nueva Póliza</span>
-    </a>
+    <div class="no-print flex items-center gap-2">
+      <a href="{% url 'seguros:seguro_exportar_csv' %}{% if querystring %}?{{ querystring }}{% endif %}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-all">
+        <i data-lucide="download" class="w-4 h-4 mr-1.5 text-cyan-500"></i>
+        <span>CSV</span>
+      </a>
+      <a href="{% url 'seguros:seguro_create' %}" class="inline-flex items-center px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm shadow-cyan-600/30 transition-all">
+        <i data-lucide="plus-circle" class="w-4 h-4 mr-1.5"></i>
+        <span>Nueva Póliza</span>
+      </a>
+    </div>
   </div>
+
+  <!-- Barra de Filtros -->
+  <form method="GET" class="no-print bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-end gap-3">
+    <div>
+      <label for="f-ramo" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Ramo</label>
+      <select id="f-ramo" name="ramo" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+        <option value="">Todos los ramos</option>
+        {% for val, label in ramos %}
+        <option value="{{ val }}" {% if ramo_actual == val %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="f-activo" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Estado</label>
+      <select id="f-activo" name="activo" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold">
+        <option value="">Todas</option>
+        <option value="1" {% if activo_actual == '1' or activo_actual == 'true' %}selected{% endif %}>Solo vigentes</option>
+        <option value="0" {% if activo_actual == '0' or activo_actual == 'false' %}selected{% endif %}>Solo inactivas</option>
+      </select>
+    </div>
+    <div class="flex-1 min-w-[200px]">
+      <label for="f-q" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Buscar</label>
+      <input id="f-q" type="search" name="q" value="{{ q_actual }}" placeholder="Compañía, bien asegurado, póliza o mediador..." class="w-full px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs">
+    </div>
+    <button type="submit" class="px-3.5 py-1.5 rounded-xl text-xs font-bold text-white bg-cyan-600 hover:bg-cyan-700 cursor-pointer">Filtrar</button>
+    {% if ramo_actual or activo_actual or q_actual %}
+    <a href="{% url 'seguros:seguro_list' %}" class="text-xs font-semibold text-slate-500 hover:text-cyan-600 py-1.5">Limpiar</a>
+    {% endif %}
+  </form>
 
   <!-- KPI Metrics Bar -->
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
@@ -51,11 +86,16 @@
     <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between">
       <div>
         <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Renovaciones Urgentes</span>
-        <div class="text-2xl font-black {% if urgentes_count > 0 %}text-rose-600 dark:text-rose-400{% else %}text-emerald-600 dark:text-emerald-400{% endif %} mt-1">
+        <div class="text-2xl font-black {% if urgentes_count > 0 or vencidos_count > 0 %}text-rose-600 dark:text-rose-400{% else %}text-emerald-600 dark:text-emerald-400{% endif %} mt-1">
           {{ urgentes_count }} <span class="text-sm font-medium text-slate-400">en &le; 30 días</span>
         </div>
+        {% if vencidos_count > 0 %}
+        <div class="text-[11px] font-bold text-rose-600 dark:text-rose-400 mt-0.5">
+          {{ vencidos_count }} póliza{{ vencidos_count|pluralize }} vencida{{ vencidos_count|pluralize }}
+        </div>
+        {% endif %}
       </div>
-      <div class="w-10 h-10 rounded-xl {% if urgentes_count > 0 %}bg-rose-50 dark:bg-rose-950/60 text-rose-500{% else %}bg-emerald-50 dark:bg-emerald-950/60 text-emerald-500{% endif %} flex items-center justify-center">
+      <div class="w-10 h-10 rounded-xl {% if urgentes_count > 0 or vencidos_count > 0 %}bg-rose-50 dark:bg-rose-950/60 text-rose-500{% else %}bg-emerald-50 dark:bg-emerald-950/60 text-emerald-500{% endif %} flex items-center justify-center">
         <i data-lucide="bell-ring" class="w-5 h-5"></i>
       </div>
     </div>
@@ -112,7 +152,11 @@
             <!-- Vencimiento con Badge de estado -->
             <td class="px-6 py-4 whitespace-nowrap">
               <div class="font-medium text-slate-800 dark:text-slate-200">{{ seguro.fecha_vencimiento|date:"d M Y" }}</div>
-              {% if seguro.estado_vencimiento == 'urgente' %}
+              {% if seguro.estado_vencimiento == 'vencido' %}
+              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-700 mt-1">
+                <i data-lucide="alert-octagon" class="w-2.5 h-2.5 mr-1"></i> Vencido hace {{ seguro.dias_vencido }} día{{ seguro.dias_vencido|pluralize }}
+              </span>
+              {% elif seguro.estado_vencimiento == 'urgente' %}
               <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 mt-1">
                 <i data-lucide="alert-triangle" class="w-2.5 h-2.5 mr-1"></i> Renovar en {{ seguro.dias_para_vencimiento }} días
               </span>
@@ -131,6 +175,9 @@
             <td class="px-6 py-4 whitespace-nowrap text-right font-black text-slate-900 dark:text-white text-sm">
               {{ seguro.prima_actual|floatformat:2 }} €
               <span class="block text-[10px] font-normal text-slate-400">{{ seguro.get_periodicidad_display }}</span>
+              {% if seguro.periodicidad != 'ANUAL' %}
+              <span class="block text-[10px] font-semibold text-cyan-600 dark:text-cyan-400">≈ {{ seguro.prima_anualizada|floatformat:2 }} €/año</span>
+              {% endif %}
             </td>
 
             <!-- Variación % de Estudio -->
@@ -154,13 +201,18 @@
 
             <!-- Acciones -->
             <td class="px-6 py-4 whitespace-nowrap text-right space-x-1">
+              {% if seguro.documento_poliza %}
+              <a href="{% url 'seguros:seguro_documento' seguro.id %}" target="_blank" rel="noopener" title="Ver PDF de póliza: {{ seguro.nombre_documento }}" aria-label="Ver PDF de {{ seguro.compania }}" class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 inline-block transition-colors">
+                <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+              </a>
+              {% endif %}
               <a href="{% url 'seguros:seguro_detail' seguro.id %}" title="Ver Estudio & Historial" aria-label="Ver estudio e historial de {{ seguro.compania }} {{ seguro.bien_asegurado }}" class="p-1.5 rounded-lg text-cyan-600 hover:bg-cyan-50 dark:hover:bg-cyan-950/40 inline-block transition-colors">
                 <i data-lucide="eye" class="w-3.5 h-3.5"></i>
               </a>
               <a href="{% url 'seguros:seguro_update' seguro.id %}" title="Editar" aria-label="Editar póliza {{ seguro.compania }} {{ seguro.bien_asegurado }}" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-block transition-colors">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </a>
-              <form method="POST" action="{% url 'seguros:seguro_delete' seguro.id %}" class="inline-block" onsubmit="return confirm('¿Eliminar póliza de seguro?');">
+              <form method="POST" action="{% url 'seguros:seguro_delete' seguro.id %}" class="inline-block" data-confirm="¿Eliminar póliza de seguro {{ seguro.compania }}?">
                 {% csrf_token %}
                 <button type="submit" aria-label="Eliminar póliza {{ seguro.compania }} {{ seguro.bien_asegurado }}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>

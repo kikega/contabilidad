@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+
+{% block title %}Precargar Apuntes Fijos ({{ nombre_mes }} {{ anio }}) - Gestión Económica{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto space-y-6 py-4">
+
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200/80 dark:border-slate-800">
+    <div>
+      <h1 class="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+        Precargar Apuntes Fijos del Mes
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+        Genera en lote los ingresos y gastos marcados como fijos que aún no tienen apunte en <strong>{{ nombre_mes }} {{ anio }}</strong>
+      </p>
+    </div>
+    <a href="{% url 'finanzas:cuentas' %}?anio={{ anio }}" class="inline-flex items-center px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+      <i data-lucide="arrow-left" class="w-3.5 h-3.5 mr-1.5"></i> Volver a Cuentas
+    </a>
+  </div>
+
+  <!-- Selector de Mes / Año -->
+  <form method="GET" class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-wrap items-end gap-3">
+    <div>
+      <label for="pf-anio" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Año</label>
+      <select id="pf-anio" name="anio" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+        {% for a in anios_disponibles %}
+        <option value="{{ a }}" {% if a == anio %}selected{% endif %}>{{ a }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="pf-mes" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Mes</label>
+      <select id="pf-mes" name="mes" onchange="this.form.submit()" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+        {% for m_num, m_nom in meses_lista %}
+        <option value="{{ m_num }}" {% if m_num == mes %}selected{% endif %}>{{ m_nom }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <noscript><button type="submit" class="px-3 py-1.5 rounded-xl text-xs bg-cyan-600 text-white">Ver</button></noscript>
+  </form>
+
+  <!-- Formulario de Generación en Lote -->
+  <div class="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+    {% if pendientes %}
+    <form method="POST">
+      {% csrf_token %}
+      <input type="hidden" name="anio" value="{{ anio }}">
+      <input type="hidden" name="mes" value="{{ mes }}">
+
+      <div class="p-4 sm:p-5 border-b border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/30 flex items-center justify-between">
+        <span class="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          {{ pendientes|length }} concepto{{ pendientes|length|pluralize }} fijo{{ pendientes|length|pluralize }} pendiente{{ pendientes|length|pluralize }}
+        </span>
+        <button type="submit" class="inline-flex items-center px-4 py-2 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-600 shadow-sm transition-all cursor-pointer">
+          <i data-lucide="check-check" class="w-4 h-4 mr-1.5"></i> Registrar Seleccionados
+        </button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-slate-200/80 dark:divide-slate-800 text-left text-xs">
+          <thead class="bg-slate-50/75 dark:bg-slate-800/50 text-slate-400 uppercase tracking-wider font-semibold">
+            <tr>
+              <th class="px-4 py-3 text-center">Incluir</th>
+              <th class="px-4 py-3">Categoría / Elemento</th>
+              <th class="px-4 py-3">Concepto</th>
+              <th class="px-4 py-3">Fecha</th>
+              <th class="px-4 py-3">Importe (€)</th>
+              <th class="px-4 py-3">Medio Pago</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+            {% for item in pendientes %}
+            <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+              <td class="px-4 py-3 text-center">
+                <input type="checkbox" name="elemento_ids" value="{{ item.elemento.id }}" {% if item.preseleccionar %}checked{% endif %} class="rounded border-slate-300 dark:border-slate-700 text-cyan-600 focus:ring-cyan-500 h-4 w-4">
+              </td>
+              <td class="px-4 py-3 whitespace-nowrap">
+                <div class="font-bold text-slate-900 dark:text-white">{{ item.elemento.nombre }}</div>
+                <span class="text-[10px] font-semibold {% if item.es_ingreso %}text-emerald-600 dark:text-emerald-400{% else %}text-slate-400{% endif %}">
+                  {% if item.es_ingreso %}Ingreso{% else %}Gasto{% endif %} &bull; {{ item.elemento.categoria.nombre }}
+                </span>
+              </td>
+              <td class="px-4 py-3">
+                <input type="text" name="concepto_{{ item.elemento.id }}" value="{{ item.concepto_sugerido }}" class="w-full min-w-[180px] px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs">
+              </td>
+              <td class="px-4 py-3 whitespace-nowrap">
+                <input type="text" name="fecha_{{ item.elemento.id }}" value="{{ item.fecha_sugerida|date:'d/m/Y' }}" class="w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs datepicker">
+              </td>
+              <td class="px-4 py-3 whitespace-nowrap">
+                <input type="number" step="0.01" min="0.01" name="monto_{{ item.elemento.id }}" value="{% if item.monto_sugerido > 0 %}{{ item.monto_sugerido|stringformat:'.2f' }}{% endif %}" placeholder="0.00" class="w-28 text-right px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold">
+              </td>
+              <td class="px-4 py-3 whitespace-nowrap">
+                {% if item.es_ingreso %}
+                <span class="text-slate-400 text-[11px]">—</span>
+                {% else %}
+                <select name="medio_pago_{{ item.elemento.id }}" class="px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px]">
+                  {% for val, label in medios_pago %}
+                  <option value="{{ val }}" {% if val == item.medio_pago_sugerido %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </form>
+    {% else %}
+    <div class="p-10 text-center text-slate-400">
+      <div class="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-500 mx-auto flex items-center justify-center mb-3">
+        <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+      </div>
+      <p class="font-semibold text-sm text-slate-700 dark:text-slate-200">Todos los apuntes fijos de {{ nombre_mes }} {{ anio }} ya están registrados.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if ya_registrados %}
+  <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs">
+    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">
+      Ya registrados en {{ nombre_mes }} {{ anio }} ({{ ya_registrados|length }})
+    </h2>
+    <div class="flex flex-wrap gap-2">
+      {% for reg in ya_registrados %}
+      <span class="inline-flex items-center px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+        <i data-lucide="check" class="w-3 h-3 mr-1"></i> {{ reg.elemento.nombre }}
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}

@@ -337,18 +337,6 @@ class DashboardChartsManager {
     });
   }
 
-  actualizarGraficosPorAnio(anio) {
-    fetch(`/api/graficos-data/?anio=${anio}`)
-      .then((res) => res.json())
-      .then((data) => {
-        this.init(data);
-        if (window.comparativaChartData) {
-          this.renderChartEvolucionAhorroAnual(window.comparativaChartData);
-        }
-      })
-      .catch((err) => console.error('Error al actualizar gráficos:', err));
-  }
-
   initComparativa(data) {
     if (!data) return;
     this.renderChartComparativa(data);
